@@ -98,8 +98,22 @@ test('read cost stays bounded at 100k players', async () => {
   const db = mockDb(makeDocs(100000));
   const out = await buildRanking(db);
   console.log('reads for 100k players:', db.stats.reads);
-  assert.ok(db.stats.reads < 900);
+  assert.ok(db.stats.reads <= 2 * (500 + 21));
   assert.equal(out.stage.dist[out.stage.dist.length - 1][1], out.stage.total);
+});
+
+test('names are trimmed by code point; dist consistent with total', async () => {
+  const docs = makeDocs(50);
+  docs[1].data.name = '😀'.repeat(45);
+  docs[1].data.stage = 99999;
+  const out = await buildRanking(mockDb(docs));
+  const n = out.stage.top[0].name;
+  assert.equal(Array.from(n).length, 40);
+  assert.ok(!/[\ud800-\udbff]$/.test(n));
+  for (const b of [out.stage, out.endless]) {
+    assert.ok(b.dist.every(([, c]) => c <= b.total));
+    assert.ok(b.dist.every((e, i) => i === 0 || e[1] >= b.dist[i - 1][1]));
+  }
 });
 
 test('tie goes to earlier updatedAt', async () => {

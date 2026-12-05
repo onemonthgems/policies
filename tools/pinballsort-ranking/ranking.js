@@ -6,7 +6,7 @@ const TIER_UNIT = 1e13;
 const MAX_TIER = 12;
 const STAGE_STEPS = 20;
 const ENDLESS_RAW_STEPS = 8;
-const DIST_READ_BUDGET = 250;
+const DIST_READ_BUDGET = 500; // per board, total query + dist counts (top/min queries add ~21)
 
 function playerId(uid) {
   return crypto.createHash('sha256').update(uid, 'utf8').digest('hex').slice(0, 12);
@@ -54,7 +54,7 @@ function sanitize(doc, field) {
   const country = typeof d.country === 'string' && /^[A-Z]{2}$/.test(d.country) ? d.country : '';
   return {
     id: playerId(doc.id),
-    name: String(d.name).trim().slice(0, 40),
+    name: Array.from(String(d.name).trim()).slice(0, 40).join(''),
     country,
     value: d[field],
   };
@@ -74,23 +74,30 @@ async function buildBoard(db, field) {
   if (topSnap.empty) return { total: 0, top: [], dist: [] };
   const top = topSnap.docs.map((doc) => sanitize(doc, field));
 
-  const total = await countOf(positive());
+  let total = await countOf(positive());
+  // The total query itself is billed (1 read per 1000 matches) against the budget.
+  let spent = Math.ceil(total / 1000) || 1;
   const minSnap = await col.where(field, '>', 0).orderBy(field, 'asc').limit(1).get();
   const minV = minSnap.docs[0].data()[field];
 
   const thresholds = field === 'stage' ? stageThresholds(minV, top) : endlessThresholds(minV, top);
   // Count cost is ~1 read per 1000 matches and grows as the threshold drops, so go
-  // from the top down and stop once the per-board budget is spent; the lowest
-  // entry (min value -> total) is already known and free.
+  // from the top down. A count can never match more than `total` docs, so skip
+  // any query whose worst case would cross the budget. The lowest entry
+  // (min value -> total) is already known and free.
+  const worstCase = Math.ceil(total / 1000) || 1;
   const dist = [];
-  let spent = 0;
   for (const th of thresholds.filter((t) => t > minV).reverse()) {
-    if (spent > DIST_READ_BUDGET) break;
+    if (spent + worstCase > DIST_READ_BUDGET) continue;
     const c = await countOf(col.where(field, '>=', th));
     spent += Math.ceil(c / 1000) || 1;
     dist.push([th, c]);
   }
   dist.push([minV, total]);
+  // Counts run at different instants; make them monotone and total >= every count.
+  total = Math.max(total, ...dist.map(([, c]) => c));
+  dist[dist.length - 1][1] = total;
+  for (let i = dist.length - 2; i >= 0; i--) dist[i][1] = Math.min(dist[i][1], dist[i + 1][1]);
   return { total, top, dist };
 }
 

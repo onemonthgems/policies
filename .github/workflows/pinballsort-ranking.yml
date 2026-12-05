@@ -8,6 +8,7 @@ on:
 permissions:
   contents: write
   id-token: write
+  pages: write
 
 concurrency:
   group: pinballsort-ranking
@@ -18,25 +19,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: master
           fetch-depth: 1
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: tools/pinballsort-ranking/package-lock.json
 
-      - uses: google-github-actions/auth@v2
+      # Installed before auth so no dependency code ever runs with credentials present.
+      - name: Install
+        working-directory: tools/pinballsort-ranking
+        run: npm ci --ignore-scripts
+
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
         with:
           workload_identity_provider: projects/338520471078/locations/global/workloadIdentityPools/github/providers/policies-repo
           service_account: ranking-publisher@pinballsort.iam.gserviceaccount.com
-
-      - name: Install
-        working-directory: tools/pinballsort-ranking
-        run: npm ci
 
       - name: Build ranking.json
         working-directory: tools/pinballsort-ranking
@@ -61,3 +63,8 @@ jobs:
           fi
           git pull --rebase origin master
           git push origin HEAD:master
+          # Pushes made with GITHUB_TOKEN do not trigger a legacy Pages build.
+          curl -fsS -X POST \
+            -H "Authorization: Bearer ${{ github.token }}" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/${{ github.repository }}/pages/builds
