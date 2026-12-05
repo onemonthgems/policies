@@ -21,13 +21,13 @@ a{color:#2ef2ff}
 <body>
 <main>
 <h1>Flipper Sort: Neon Pinball — Privacy Policy</h1>
-<p class="meta">Effective date: December 5, 2026 · App package: com.onemonthgems.pinballsort</p>
+<p class="meta">Effective date: December 6, 2026 · App package: com.onemonthgems.pinballsort</p>
 
 <p>OMGems (“the developer”) respects the privacy of everyone who plays the mobile game “Flipper Sort: Neon Pinball” (“the app”). This policy explains what information the app handles, how it is used, and with whom it is shared.</p>
 
 <h2>1. Personal information the developer collects</h2>
-<p>The developer does not collect or store personal information such as your name, email address or phone number. The app has no account system of its own; signing in with Google Play Games is optional and is described in section 4. The app has no in-app purchases or other payments.</p>
-<p>Your game data (stage progress, cumulative stage score, endless-mode best scores, difficulty choices, the time left on a banner break, and settings such as language, music, sound and vibration) is stored on your device. If you are signed in to Google Play Games, a copy of your progress and best scores is also kept in your Google account as described in section 4. The developer runs no servers for the app. Usage statistics and crash reports are processed by Google Firebase as described in section 3. The data on your device is deleted when you uninstall the app. If Android backup is turned on, this data may be included in your Google account backup.</p>
+<p>The developer does not collect or store personal information such as your real name, email address or phone number. The app has no account system of its own; signing in with Google Play Games is optional and is described in section 4. If you are signed in, the developer keeps a ranking record with your Play Games gamer name, country or region and best scores, as described in section 5. The app has no in-app purchases or other payments.</p>
+<p>Your game data (stage progress, cumulative stage score, endless-mode best scores, difficulty choices, the time left on a banner break, and settings such as language, music, sound and vibration) is stored on your device. If you are signed in to Google Play Games, a copy of your progress and best scores is also kept in your Google account as described in section 4, and your best scores are sent to the in-game ranking described in section 5. Usage statistics and crash reports are processed by Google Firebase as described in section 3. The data on your device is deleted when you uninstall the app. If Android backup is turned on, this data may be included in your Google account backup.</p>
 
 <h2>2. Information collected to show ads (Google AdMob)</h2>
 <p>The app is free and uses the Google Mobile Ads SDK (AdMob) by Google LLC to show three kinds of ads:</p>
@@ -65,14 +65,24 @@ a{color:#2ef2ff}
 <li><strong>Cloud save:</strong> your stage progress, cumulative stage score and endless-mode best scores are saved with Play Games Saved Games in your Google account, so you can continue on another device or after reinstalling. Settings and difficulty choices are not saved there.</li>
 <li><strong>Leaderboards:</strong> your cumulative stage score, and your endless-mode score together with the difficulty setting you chose for that game (Puzzle, Pinball and Pressure levels), are submitted to Play Games leaderboards together with your Play Games profile. Endless-mode entries are ranked by difficulty first and then by score. Other players can see your gamer name, profile picture, score and, for endless mode, your difficulty setting, according to your Play Games profile visibility settings.</li>
 </ul>
-<p>This data is stored and processed by Google, encrypted in transit, and is not sent to the developer’s own servers. The developer can see leaderboard entries in the Google Play Console. For details, see the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>. You can manage your Play Games profile, its visibility, and delete your Play Games data (including saved games and leaderboard entries) in the Google Play Games app or in your Google Account under Data &amp; privacy.</p>
+<p>The data in this section is stored and processed by Google and encrypted in transit. The developer can see leaderboard entries in the Google Play Console. The in-game ranking screen uses the separate ranking record described in section 5. For details, see the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>. You can manage your Play Games profile, its visibility, and delete your Play Games data (including saved games and leaderboard entries) in the Google Play Games app or in your Google Account under Data &amp; privacy.</p>
 
-<h2>5. Managing your advertising ID</h2>
+<h2>5. In-game ranking (Google Firebase Authentication, App Check and Cloud Firestore)</h2>
+<p>The ranking screen inside the app shows the top players for stage mode and endless mode. It works only for players who are signed in to Google Play Games (section 4); you can play without signing in, and then nothing in this section is collected.</p>
+<ul>
+<li><strong>Sign-in:</strong> the app uses your Play Games sign-in to sign in to Firebase Authentication by Google LLC. Firebase receives your Play Games player ID and gives the app a Firebase user ID. It does not receive your email address or password.</li>
+<li><strong>Genuine-app check:</strong> Firebase App Check uses the Google Play Integrity API to confirm that ranking records come from the genuine app on a real device. Google processes device and app integrity information for this check.</li>
+<li><strong>Ranking record:</strong> when one of your best scores improves, the app sends a record to Cloud Firestore by Google LLC, at most once per hour. The record contains your Firebase user ID, your Play Games gamer name, a two-letter country or region code taken from your mobile network, SIM card or device language settings (the app does not use location permission), your cumulative stage score, your endless-mode best score together with its difficulty setting (Puzzle, Pinball and Pressure levels), and the time of the last update. The data is stored in the United States and encrypted in transit.</li>
+<li><strong>Public ranking:</strong> once an hour the developer publishes the top 20 records of each mode as a public file at <a href="https://onemonthgems.github.io/policies/pinballsort/ranking/ranking.json">onemonthgems.github.io/policies/pinballsort/ranking/ranking.json</a>, hosted on GitHub Pages by GitHub, Inc. Each entry shows the gamer name, country or region, score (with the difficulty setting for endless mode) and a short code derived from the Firebase user ID by a one-way hash, which the app uses to highlight your own row. The file also contains only aggregate counts of players by score range, which the app uses to show players outside the top 20 an estimated “top n%”. Anyone who opens the ranking screen or the file can see these entries.</li>
+</ul>
+<p>The ranking record is used only to run the ranking. It is not used for advertising and is not sold.</p>
+
+<h2>6. Managing your advertising ID</h2>
 <p>You can reset or delete your advertising ID in your Android device settings under Privacy &gt; Ads (menu names may differ by device). A deleted advertising ID is no longer used for personalized ads.</p>
 
-<h2>6. App permissions</h2>
+<h2>7. App permissions</h2>
 <ul>
-<li>Internet and network state (INTERNET, ACCESS_NETWORK_STATE): used to load ads, to send the usage statistics and crash reports described in section 3, and for Google Play Games sign-in, cloud save and leaderboards described in section 4.</li>
+<li>Internet and network state (INTERNET, ACCESS_NETWORK_STATE): used to load ads, to send the usage statistics and crash reports described in section 3, for Google Play Games sign-in, cloud save and leaderboards described in section 4, and for the in-game ranking described in section 5.</li>
 <li>Install referrer (BIND_GET_INSTALL_REFERRER_SERVICE): used by Google Analytics for Firebase to learn how the app was found and installed from Google Play.</li>
 <li>Vibration (VIBRATE): used for a short vibration when a stage starts and when a color sensor on the table is triggered. Vibration is off until you turn it on in Settings.</li>
 <li>Advertising ID and Android ad services (AD_ID, ACCESS_ADSERVICES_AD_ID, ACCESS_ADSERVICES_ATTRIBUTION, ACCESS_ADSERVICES_TOPICS): used by the ads SDK to show and measure ads.</li>
@@ -80,19 +90,19 @@ a{color:#2ef2ff}
 </ul>
 <p>The app does not request sensitive permissions such as location, camera, microphone, contacts, or photos and files.</p>
 
-<h2>7. Sharing with third parties</h2>
-<p>Apart from the data sent to Google through the ads SDK, Firebase and Google Play Games Services described above, and leaderboard entries shown to other players as described in section 4, the developer does not share or sell your information to third parties.</p>
+<h2>8. Sharing with third parties</h2>
+<p>Apart from the data sent to Google through the ads SDK, Firebase and Google Play Games Services described above, leaderboard entries shown to other players as described in section 4, and the public top-20 ranking file hosted by GitHub as described in section 5, the developer does not share or sell your information to third parties.</p>
 
-<h2>8. Retention and deletion</h2>
-<p>The developer keeps no personal information such as your name or contact details. Game data on your device is deleted when you uninstall the app. Saved games and leaderboard entries in Google Play Games remain in your Google account until you delete them through Google Play Games or your Google Account (section 4). Crash reports in Firebase Crashlytics are deleted after 90 days. Analytics event data is kept according to the Google Analytics data retention setting (no longer than 14 months). Other information collected by Google is retained and deleted under Google’s policies. You can reset your advertising ID at any time (section 5). To ask for your leaderboard entries to be removed, contact us at the address below.</p>
+<h2>9. Retention and deletion</h2>
+<p>The developer keeps no personal information such as your real name or contact details. Your ranking record (section 5) is kept while the app offers the ranking, until you ask us to delete it; after deletion it disappears from the public ranking file at its next hourly update. If you keep playing while signed in, a new record is created the next time one of your best scores improves. Game data on your device is deleted when you uninstall the app. Saved games and leaderboard entries in Google Play Games remain in your Google account until you delete them through Google Play Games or your Google Account (section 4). Crash reports in Firebase Crashlytics are deleted after 90 days. Analytics event data is kept according to the Google Analytics data retention setting (no longer than 14 months). Other information collected by Google is retained and deleted under Google’s policies. You can reset your advertising ID at any time (section 6). To ask for your ranking record or leaderboard entries to be removed, contact us at the address below or follow the steps on our <a href="https://onemonthgems.github.io/policies/pinballsort/delete/">data deletion page</a>; we remove them within 30 days.</p>
 
-<h2>9. Children’s privacy</h2>
+<h2>10. Children’s privacy</h2>
 <p>The app is not directed primarily at children under 13 and does not knowingly collect personal information from children. If you learn that information about a child under 13 has been collected, please contact us at the address below.</p>
 
-<h2>10. Changes to this policy</h2>
+<h2>11. Changes to this policy</h2>
 <p>If this policy changes, the updated version will be posted on this page with a new effective date.</p>
 
-<h2>11. Contact</h2>
+<h2>12. Contact</h2>
 <p>Developer: OMGems<br>Privacy inquiries: <a href="mailto:onemonthgems@gmail.com">onemonthgems@gmail.com</a></p>
 </main>
 </body>
