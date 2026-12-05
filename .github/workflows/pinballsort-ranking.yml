@@ -1,0 +1,63 @@
+name: pinballsort-ranking
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: pinballsort-ranking
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tools/pinballsort-ranking/package-lock.json
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/338520471078/locations/global/workloadIdentityPools/github/providers/policies-repo
+          service_account: ranking-publisher@pinballsort.iam.gserviceaccount.com
+
+      - name: Install
+        working-directory: tools/pinballsort-ranking
+        run: npm ci
+
+      - name: Build ranking.json
+        working-directory: tools/pinballsort-ranking
+        run: node index.js
+
+      - name: Commit if changed (or keepalive)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pinballsort/ranking/ranking.json
+          if ! git diff --cached --quiet; then
+            git commit -m "pinballsort: update ranking"
+          else
+            last=$(git log -1 --format=%ct)
+            age=$(( $(date +%s) - last ))
+            if [ "$age" -gt $(( 45 * 86400 )) ]; then
+              git commit --allow-empty -m "chore: keepalive"
+            else
+              echo "nothing to commit"
+              exit 0
+            fi
+          fi
+          git pull --rebase origin master
+          git push origin HEAD:master

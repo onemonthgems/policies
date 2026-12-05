@@ -1,0 +1,16 @@
+{
+  "name": "pinballsort-ranking",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Publishes the Flipper Sort top players from Firestore as ranking.json",
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@google-cloud/firestore": "7.11.0"
+  }
+}
