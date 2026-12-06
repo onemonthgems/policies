@@ -13,14 +13,19 @@ const NOW = new Date('2026-12-10T05:05:00Z');
 const OLD = new Date('2026-12-01T00:00:00Z');
 const RECENT = new Date('2026-12-10T04:30:00Z');
 const bots = botBoards(NOW);
-const noBots = { stage: [], endless: [] };
+const noBots = { stage: [], level: [], endless: [] };
 const enc = (p, f, r, raw) => (p + f + r) * 1e13 + raw * 1000 + p * 100 + f * 10 + r;
 const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cty-')), 'country');
 const read = (dir, cc) => JSON.parse(fs.readFileSync(path.join(dir, cc + '.json'), 'utf8'));
 const has = (dir, cc) => fs.existsSync(path.join(dir, cc + '.json'));
 
-function player(i, country, updatedAt = OLD, stage = 100 + i * 13, endless = enc(1, 1, 1, 100 + i * 7)) {
-  return { id: 'u' + i, data: { name: 'P' + i, country, stage, endless, v: 1, updatedAt } };
+function player(i, country, updatedAt = OLD, stage = 100 + i * 13, endless = enc(1, 1, 1, 100 + i * 7), level = stage > 0 ? 1 + Math.floor(stage / 13) : 0) {
+  const data = { name: 'P' + i, country, stage, endless, v: 1, updatedAt };
+  if (level > 0) {
+    data.level = level;
+    data.levelAt = new Date(OLD.getTime() + i * 1000);
+  }
+  return { id: 'u' + i, data };
 }
 function spread(n, countries, at = RECENT) {
   return Array.from({ length: n }, (_, i) => player(i, countries[i % countries.length], at));
@@ -33,14 +38,14 @@ test('country boards: only that country, bots merged, "" world-only, schema', as
   const kr = read(dir, 'KR');
   assert.deepEqual(Object.keys(kr), ['v', 'updatedAt', 'country', 'stage', 'endless']);
   assert.equal(kr.country, 'KR');
-  const krBotsStage = bots.stage.filter((b) => b.country === 'KR');
+  const krBotsStage = bots.level.filter((b) => b.country === 'KR');
   const real = docs.filter((d) => d.data.country === 'KR' && d.data.stage > 0);
   assert.equal(kr.stage.total, real.length + krBotsStage.length);
   const expected = [
-    ...real.map((d) => ({ id: playerId(d.id), value: d.data.stage })),
-    ...krBotsStage.map((b) => ({ id: b.id, value: b.value })),
-  ].sort((a, b) => b.value - a.value);
-  assert.deepEqual(kr.stage.top.map((t) => [t.id, t.value]), expected.slice(0, 20).map((t) => [t.id, t.value]));
+    ...real.map((d) => ({ id: playerId(d.id), value: d.data.level, score: d.data.stage })),
+    ...krBotsStage.map((b) => ({ id: b.id, value: b.value, score: b.score })),
+  ].sort((a, b) => b.value - a.value || b.score - a.score);
+  assert.deepEqual(kr.stage.top.map((t) => [t.id, t.value]), expected.slice(0, 50).map((t) => [t.id, t.value]));
   assert.ok(kr.stage.top.every((t) => t.country === 'KR'));
   for (const [th, c] of kr.stage.dist) assert.equal(c, expected.filter((e) => e.value >= th).length);
   assert.equal(kr.stage.dist[kr.stage.dist.length - 1][1], kr.stage.total);
@@ -56,7 +61,7 @@ test('bot-only country has a file with zero real players; world board unchanged'
   const db = mockDb([player(1, 'ZZ')]);
   await runCountryPass(db, { dir, now: NOW, bots, daily: true });
   const kr = read(dir, 'KR');
-  const krBots = bots.stage.filter((b) => b.country === 'KR');
+  const krBots = bots.level.filter((b) => b.country === 'KR');
   assert.equal(kr.stage.total, krBots.length);
   assert.ok(kr.stage.top.every((t) => BOTS.some((b) => b.id === t.id)));
   assert.ok(has(dir, 'PH'));
@@ -81,10 +86,10 @@ test('no real players and no bots -> no file; emptied country file is deleted', 
 test('normal run recomputes only changed countries; unchanged content is not rewritten', async () => {
   const dir = tmp();
   const docs = spread(90, ['AA', 'BB', 'CC']);
-  await runCountryPass(mockDb(docs), { dir, now: NOW, bots: noBots, daily: false });
+  await runCountryPass(mockDb(docs), { dir, now: NOW, bots: noBots, daily: false, budget: 2500 });
   docs.forEach((d) => (d.data.updatedAt = OLD));
   const before = fs.readFileSync(path.join(dir, 'AA.json'), 'utf8');
-  docs[1].data.stage = 99999; // BB player improves
+  docs[1].data.level = 99999; // BB player improves
   docs[1].data.updatedAt = new Date(NOW.getTime() + 3000e3);
   const db = mockDb(docs);
   const r = await runCountryPass(db, { dir, now: new Date(NOW.getTime() + 3600e3), bots: noBots, daily: false });
@@ -102,7 +107,7 @@ test('daily run refreshes stale files and bot countries', async () => {
   const docs = spread(30, ['AA', 'BB']);
   await runCountryPass(mockDb(docs), { dir, now: NOW, bots: noBots, daily: false });
   docs.forEach((d) => (d.data.updatedAt = OLD));
-  docs[0].data.stage = 77777; // missed run: AA changed long ago, never seen
+  docs[0].data.level = 77777; // missed run: AA changed long ago, never seen
   const normal = await runCountryPass(mockDb(docs), { dir, now: NOW, bots: noBots, daily: false });
   assert.deepEqual(normal.written, []);
   const daily = await runCountryPass(mockDb(docs), { dir, now: NOW, bots, daily: true });
@@ -118,7 +123,7 @@ test('budget cap skips countries, keeps old files, retries them next run', async
   const db = mockDb(docs);
   const r = await runCountryPass(db, { dir, now: NOW, bots: noBots, daily: false, budget: 300, changedLimit: 1000 });
   assert.ok(r.skipped.length > 0 && r.written.length > 0);
-  assert.ok(r.reads <= 300 + 202, 'overshoot bounded by one unknown country: ' + r.reads);
+  assert.ok(r.reads <= 300 + 160, 'overshoot bounded by one unknown country: ' + r.reads);
   assert.equal(r.written.length + r.skipped.length, ccs.length);
   const pending = JSON.parse(fs.readFileSync(path.join(dir, '_pending.json'), 'utf8')).pending;
   assert.deepEqual(pending, r.skipped);
@@ -151,8 +156,8 @@ test('read counts: small countries are local; large ones stay inside the budget'
   const r2 = await runCountryPass(big, { dir: tmp(), now: NOW, bots: noBots, daily: false });
   console.log('large run: changed reads', r2.changedReads, 'country reads', r2.reads, 'mock total', big.stats.reads, 'skipped', r2.skipped);
   assert.equal(r2.changedReads, CHANGED_LIMIT);
-  assert.ok(r2.reads <= RUN_BUDGET + 202);
-  assert.ok(big.stats.reads <= CHANGED_LIMIT + RUN_BUDGET + 202);
+  assert.ok(r2.reads <= RUN_BUDGET + 160);
+  assert.ok(big.stats.reads <= CHANGED_LIMIT + RUN_BUDGET + 160);
 });
 
 const readPending = (dir) => JSON.parse(fs.readFileSync(path.join(dir, '_pending.json'), 'utf8'));
@@ -198,9 +203,9 @@ test('a country needing more than the remaining budget is deferred, not run shor
   const docs = Array.from({ length: 2400 }, (_, i) => player(i, i % 2 ? 'AA' : 'BB', RECENT));
   await runCountryPass(mockDb(docs), { dir, now: NOW, bots: noBots, daily: false, budget: 1000 });
   docs.forEach((d) => (d.data.updatedAt = new Date(NOW.getTime() - 60e3))); // newer than the saved cursor
-  const r = await runCountryPass(mockDb(docs), { dir, now: NOW, bots: noBots, daily: false, budget: 150 });
-  assert.deepEqual(r.skipped.sort(), ['AA', 'BB']);
-  assert.equal(r.reads, 0);
+  const r = await runCountryPass(mockDb(docs), { dir, now: NOW, bots: noBots, daily: false, budget: 400 });
+  assert.equal(r.skipped.length, 1);
+  assert.ok(r.reads <= 400);
 });
 
 test('daily run creates files for countries seen only outside the 65-min window; cursor continues normal runs', async () => {
@@ -216,22 +221,20 @@ test('daily run creates files for countries seen only outside the 65-min window;
   assert.deepEqual(daily.written, ['ZA']);
 
   const dir2 = tmp();
-  const ccs = ['AA', 'AB', 'AC', 'AD'];
-  const many = Array.from({ length: 400 }, (_, i) => player(i, ccs[Math.floor(i / 100)], new Date(RECENT.getTime() + i * 1000)));
+  const sizes = { AA: 75, AB: 75, AC: 30 }; // the 150 oldest changed docs only cover AA and AB
+  const many = Object.entries(sizes).flatMap(([cc, n], k) => Array.from({ length: n }, (_, i) => player(k * 100 + i, cc, new Date(RECENT.getTime() + (k * 75 + i) * 1000))));
   const db = mockDb(many);
-  const r1 = await runCountryPass(db, { dir: dir2, now: NOW, bots: noBots, daily: false });
+  const big = { budget: 2500 };
+  const r1 = await runCountryPass(db, { dir: dir2, now: NOW, bots: noBots, daily: false, ...big });
   assert.equal(r1.changedReads, CHANGED_LIMIT);
   assert.deepEqual(r1.written.sort(), ['AA', 'AB']);
   assert.ok(readPending(dir2).cursor);
-  const r2 = await runCountryPass(db, { dir: dir2, now: new Date(NOW.getTime() + 60e3), bots: noBots, daily: false });
-  assert.ok(has(dir2, 'AC') && !has(dir2, 'AD'));
-  assert.ok(r2.cursor);
-  const r3 = await runCountryPass(db, { dir: dir2, now: new Date(NOW.getTime() + 120e3), bots: noBots, daily: false });
-  assert.ok(has(dir2, 'AD'));
-  assert.equal(r3.cursor, null);
+  const r2 = await runCountryPass(db, { dir: dir2, now: new Date(NOW.getTime() + 60e3), bots: noBots, daily: false, ...big });
+  assert.deepEqual(r2.written, ['AC']);
+  assert.equal(r2.changedReads, 30);
+  assert.equal(r2.cursor, null);
   assert.ok(!fs.existsSync(path.join(dir2, '_pending.json')));
 });
-
 test('time cap defers remaining countries to pending in FIFO order', async () => {
   const dir = tmp();
   const at = (s) => new Date(RECENT.getTime() + s * 1000);
@@ -249,17 +252,18 @@ test('time cap defers remaining countries to pending in FIFO order', async () =>
   assert.deepEqual([...new Set(order)], ['ZB', 'ZA', 'AA']);
   assert.ok(!fs.existsSync(path.join(dir, '_pending.json')));
 });
+
 test('dist has a threshold at every top value, so small boards give fine TopPercent', async () => {
   const topPercent = (board, v) => {
     const th = board.dist.filter(([t]) => t <= v).map(([t]) => t).sort((a, b) => b - a)[0];
     return Math.ceil((100 * board.dist.find(([t]) => t === th)[1]) / board.total);
   };
   const dir = tmp();
-  await runCountryPass(mockDb([]), { dir, now: NOW, bots: { stage: bots.stage.filter((x) => x.country === 'KR'), endless: [] }, daily: false });
+  await runCountryPass(mockDb([]), { dir, now: NOW, bots: { stage: [], level: bots.level.filter((x) => x.country === 'KR'), endless: [] }, daily: false });
   const stage = read(dir, 'KR').stage;
   assert.equal(stage.total, 4);
   assert.deepEqual(stage.dist.map(([t]) => t), [...stage.top.map((e) => e.value)].sort((a, b) => b - a).filter((v, i, a) => a.indexOf(v) === i));
-  assert.ok(topPercent(stage, 100000) <= 50, 'player at #2 sees <= 50%');
+  assert.ok(topPercent(stage, stage.top[1].value) <= 50, 'player at #2 sees <= 50%');
   assert.ok(stage.dist.every(([, c], i, a) => i === 0 || c >= a[i - 1][1]));
 
   // read counts unchanged and world file only gains thresholds

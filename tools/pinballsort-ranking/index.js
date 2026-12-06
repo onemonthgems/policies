@@ -2,35 +2,44 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { Firestore } = require('@google-cloud/firestore');
-const { buildRanking, sameContent } = require('./ranking');
+const { buildWorld, sameContent, v1Enabled } = require('./ranking');
 const { botBoards, botsEnabled } = require('./bots');
+const { runCountryPass, dropLegacyDir } = require('./country');
 
-const { runCountryPass } = require('./country');
+const RANKING_DIR = path.resolve(__dirname, '../../pinballsort/ranking');
+const OUT_V1 = path.join(RANKING_DIR, 'ranking.json');
+const OUT_V2 = path.join(RANKING_DIR, 'v2', 'ranking.json');
+const COUNTRY_DIR = path.join(RANKING_DIR, 'v2', 'country');
+const LEGACY_COUNTRY_DIR = path.join(RANKING_DIR, 'country'); // v1 country files: unused, removed
 
-const COUNTRY_DIR = path.resolve(__dirname, '../../pinballsort/ranking/country');
-const OUT = path.resolve(__dirname, '../../pinballsort/ranking/ranking.json');
+function publish(file, next) {
+  const prev = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+  if (prev && sameContent(prev, next)) {
+    console.log(`${path.relative(RANKING_DIR, file)} unchanged; file left as is`);
+    return;
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(next) + '\n');
+  console.log(`${path.relative(RANKING_DIR, file)} written: stage total=${next.stage.total}, endless total=${next.endless.total}`);
+}
 
 async function main() {
   const db = new Firestore({ projectId: 'pinballsort' });
   const now = new Date();
   const bots = botsEnabled() ? botBoards(now) : null;
-  const next = await buildRanking(db, now, bots);
-  const prev = JSON.parse(fs.readFileSync(OUT, 'utf8'));
-  if (sameContent(prev, next)) {
-    console.log('ranking unchanged; file left as is');
-  } else {
-    fs.writeFileSync(OUT, JSON.stringify(next) + '\n');
-    console.log(`ranking written: stage total=${next.stage.total}, endless total=${next.endless.total}`);
-  }
-  // A country-pass failure must not block publishing the world file written above.
+  const world = await buildWorld(db, now, bots, { v1: v1Enabled() });
+  if (world.v1) publish(OUT_V1, world.v1);
+  publish(OUT_V2, world.v2);
+  // A country-pass failure must not block publishing the world files written above.
   try {
     const r = await runCountryPass(db, {
       dir: COUNTRY_DIR,
       now,
-      bots: bots || { stage: [], endless: [] },
+      bots: bots || { stage: [], level: [], endless: [] },
       daily: now.getUTCHours() === 0,
     });
     console.log(`country pass: ${JSON.stringify(r)}`);
+    dropLegacyDir(COUNTRY_DIR, LEGACY_COUNTRY_DIR);
   } catch (err) {
     console.error(err);
     console.log('::warning::country pass failed');

@@ -1,2 +1,4 @@
 tools/pinballsort-ranking/node_modules/
 gha-creds-*.json
+tools/pinballsort-ranking/rules-test/node_modules/
+firestore-debug.log

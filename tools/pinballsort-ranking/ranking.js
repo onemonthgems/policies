@@ -1,14 +1,18 @@
 'use strict';
 const crypto = require('node:crypto');
 
-const TOP_N = 20;
+const TOP_V1 = 20; // v1 files (1.0.13 app)
+const TOP_V2 = 50;
 const TIER_UNIT = 1e13;
 const MAX_TIER = 12;
 const STAGE_STEPS = 20;
 const STAGE_GAP_STEPS = 30; // steps between the lowest real player and the lowest bot
 const ENDLESS_RAW_STEPS = 30; // per tier
 const TIER_RAW_CEIL = 20000; // highest raw score sampled in tiers below the 20th place's tier
-const DIST_READ_BUDGET = 500; // per board, total query + dist counts (top/min queries add ~21)
+const DIST_READ_BUDGET = 500; // default per board for buildBoard callers
+// Per world board: total query + dist counts (top/min queries are extra). v1 and v2 endless share one
+// set of count queries, so its budget is spent once; the stage boards have a board each.
+const WORLD_DIST_BUDGET = { stage: 150, level: 150, endless: 500 };
 
 function playerId(uid) {
   return crypto.createHash('sha256').update(uid, 'utf8').digest('hex').slice(0, 12);
@@ -63,70 +67,106 @@ function endlessThresholds(minV, top) {
   return [...set].sort((a, b) => a - b);
 }
 
-function sanitize(doc, field) {
+// stage = cumulative score (v1); level = highest cleared stage (v2), ties by score, then by who reached
+// the level first (levelAt, server time stamped when the level rose; updatedAt moves with every write).
+const KINDS = {
+  stage: { field: 'stage', thresholds: stageThresholds },
+  level: { field: 'level', score: 'stage', at: 'levelAt', thresholds: stageThresholds },
+  endless: { field: 'endless', thresholds: endlessThresholds },
+};
+
+function sanitize(doc, kind) {
   const d = doc.data();
   const country = typeof d.country === 'string' && /^[A-Z]{2}$/.test(d.country) ? d.country : '';
   return {
     id: playerId(doc.id),
     name: Array.from(String(d.name).trim()).slice(0, 40).join(''),
     country,
-    value: d[field],
+    value: d[kind.field],
+    score: kind.score ? d[kind.score] : 0,
+    at: kind.at ? +(d[kind.at].toDate ? d[kind.at].toDate() : d[kind.at]) : 0,
   };
 }
 
-// `bots`: optional [{id,name,country,value}] ranked together with the real players.
-// `opts.country`: restrict real players to one country (caller passes only that country's bots).
-// `opts.distBudget`: per-board read budget for count queries (default DIST_READ_BUDGET).
-// `opts.meter`: {reads} accumulator, billed like Firestore (>=1 read per query, 1 per 1000 counted).
-async function buildBoard(db, field, bots = [], opts = {}) {
-  const { country = null, distBudget = DIST_READ_BUDGET, meter = { reads: 0 } } = opts;
+const memo = (fn) => {
+  let p;
+  return () => (p ??= fn());
+};
+
+// Queries of one board, run at most once each even when several published views (top 20 for v1,
+// top 50 for v2) are built from them. `meter` is billed like Firestore: >=1 read per query, 1 per 1000 counted.
+function boardContext(db, kind, { country = null, meter, maxTop }) {
   const all = db.collection('rank_players');
   const col = country ? all.where('country', '==', country) : all;
-  const positive = () => col.where(field, '>', 0);
-  const countOf = async (q) => {
-    const n = (await q.count().get()).data().count;
-    meter.reads += Math.ceil(n / 1000) || 1;
-    return n;
+  const { field } = kind;
+  const counted = new Map();
+  const countOf = (key, q) => {
+    if (!counted.has(key)) {
+      counted.set(
+        key,
+        q
+          .count()
+          .get()
+          .then((s) => {
+            const n = s.data().count;
+            meter.reads += Math.ceil(n / 1000) || 1;
+            return n;
+          }),
+      );
+    }
+    return counted.get(key);
   };
-  const liveBots = bots.filter((b) => b.value > 0);
+  return {
+    top: memo(async () => {
+      let q = col.where(field, '>', 0).orderBy(field, 'desc');
+      if (kind.score) q = q.orderBy(kind.score, 'desc');
+      const snap = await q.orderBy(kind.at ?? 'updatedAt', 'asc').limit(maxTop).get();
+      meter.reads += Math.max(1, snap.docs.length);
+      return snap.docs.map((doc) => sanitize(doc, kind));
+    }),
+    total: memo(() => countOf('total', col.where(field, '>', 0))),
+    min: memo(async () => {
+      // Needs (country ASC, field ASC) for country boards; the count queries use it too.
+      const snap = await col.where(field, '>', 0).orderBy(field, 'asc').limit(1).get();
+      meter.reads += 1;
+      return snap.docs[0].data()[field];
+    }),
+    countGte: (th) => countOf('>=' + th, col.where(field, '>=', th)),
+  };
+}
 
-  const topSnap = await col
-    .where(field, '>', 0)
-    .orderBy(field, 'desc')
-    .orderBy('updatedAt', 'asc')
-    .limit(TOP_N)
-    .get();
-  meter.reads += Math.max(1, topSnap.docs.length);
-  if (topSnap.empty && liveBots.length === 0) return { total: 0, top: [], dist: [] };
-  const realTop = topSnap.docs.map((doc) => sanitize(doc, field));
-  // Fewer than TOP_N docs means the snapshot holds every real player: no count queries needed.
-  const allLocal = realTop.length < TOP_N;
-  const realV20 = realTop.length ? realTop[realTop.length - 1].value : Infinity;
-  // Real players come first and the sort is stable: on equal value a real player outranks a bot.
+// One published board (top `topN`) built from a shared context.
+// `bots`: [{id,name,country,value,score?}] ranked together with the real players.
+async function boardView(ctx, kind, bots, { topN, distBudget }) {
+  const liveBots = bots.filter((b) => b.value > 0);
+  const snap = await ctx.top();
+  if (snap.length === 0 && liveBots.length === 0) return { total: 0, top: [], dist: [] };
+  const realTop = snap.slice(0, topN);
+  // Fewer than topN docs means the snapshot holds every real player: no count queries needed.
+  const allLocal = realTop.length < topN;
+  const realVn = realTop.length ? realTop[realTop.length - 1].value : Infinity;
+  // Real players come first and the sort is stable: on equal value, score and levelAt a real player outranks a bot.
   const top = [...realTop, ...liveBots]
-    .sort((a, b) => b.value - a.value)
-    .slice(0, TOP_N)
+    .sort((a, b) => b.value - a.value || (b.score || 0) - (a.score || 0) || (a.at || 0) - (b.at || 0))
+    .slice(0, topN)
     .map(({ id, name, country, value }) => ({ id, name, country, value }));
 
   const botsAtOrAbove = (th) => liveBots.filter((b) => b.value >= th).length;
   const realLocalAtOrAbove = (th) => realTop.filter((p) => p.value >= th).length;
-  const realTotal = allLocal ? realTop.length : await countOf(positive());
+  const realTotal = allLocal ? realTop.length : await ctx.total();
   let total = realTotal + liveBots.length;
   // The total query itself is billed (1 read per 1000 matches) against the budget.
   let spent = allLocal ? 0 : Math.ceil(realTotal / 1000) || 1;
   const botMin = Math.min(...liveBots.map((b) => b.value));
   let realMin = Infinity;
   if (allLocal) {
-    if (realTop.length) realMin = realV20;
+    if (realTop.length) realMin = realVn;
   } else {
-    // Country queries need the (country ASC, field ASC) index; count queries use it too.
-    const minSnap = await col.where(field, '>', 0).orderBy(field, 'asc').limit(1).get();
-    meter.reads += 1;
-    realMin = minSnap.docs[0].data()[field];
+    realMin = await ctx.min();
   }
   const minV = Math.min(botMin, realMin);
 
-  const thresholds = field === 'stage' ? stageThresholds(minV, top, botMin) : endlessThresholds(minV, top);
+  const thresholds = kind.thresholds(minV, top, botMin);
   // Count cost is ~1 read per 1000 matches and grows as the threshold drops, so go
   // from the top down. A count can never match more than `total` docs, so skip
   // any query whose worst case would cross the budget. The lowest entry
@@ -134,22 +174,22 @@ async function buildBoard(db, field, bots = [], opts = {}) {
   const worstCase = Math.ceil(realTotal / 1000) || 1;
   const dist = [];
   for (const th of thresholds.filter((t) => t > minV).reverse()) {
-    // Everything above the 20th real value is inside the snapshot, so it is counted for free.
-    if (allLocal || th > realV20) {
+    // Everything above the last real value is inside the snapshot, so it is counted for free.
+    if (allLocal || th > realVn) {
       dist.push([th, realLocalAtOrAbove(th) + botsAtOrAbove(th)]);
       continue;
     }
     if (spent + worstCase > distBudget) continue;
-    const c = await countOf(col.where(field, '>=', th));
+    const c = await ctx.countGte(th);
     spent += Math.ceil(c / 1000) || 1;
     dist.push([th, c + botsAtOrAbove(th)]);
   }
   // Every distinct value in the merged top list is a threshold with an exact local count, so
-  // small boards stay fine-grained. Values at or below the 20th real value are not exact
+  // small boards stay fine-grained. Values at or below the last real value are not exact
   // (ties and unseen docs), so they only count when every real doc is in the snapshot.
   const have = new Set(dist.map(([t]) => t));
   for (const { value } of top) {
-    if (value <= minV || have.has(value) || (!allLocal && value <= realV20)) continue;
+    if (value <= minV || have.has(value) || (!allLocal && value <= realVn)) continue;
     have.add(value);
     dist.push([value, realLocalAtOrAbove(value) + botsAtOrAbove(value)]);
   }
@@ -162,23 +202,58 @@ async function buildBoard(db, field, bots = [], opts = {}) {
   return { total, top, dist };
 }
 
-// `bots`: optional {stage:[], endless:[]} from bots.botBoards(); omit to publish real players only.
-async function buildRanking(db, now = new Date(), bots = null) {
-  const [stage, endless] = await Promise.all([
-    buildBoard(db, 'stage', bots ? bots.stage : []),
-    buildBoard(db, 'endless', bots ? bots.endless : []),
-  ]);
-  return { v: 1, updatedAt: now.toISOString(), stage, endless };
+// `field`: 'stage' | 'level' | 'endless'.
+// `opts.country`: restrict real players to one country (caller passes only that country's bots).
+// `opts.topN`: list length (default 20). `opts.distBudget`: per-board read budget for count queries.
+// `opts.meter`: {reads} accumulator.
+async function buildBoard(db, field, bots = [], opts = {}) {
+  const { country = null, distBudget = DIST_READ_BUDGET, meter = { reads: 0 }, topN = TOP_V1 } = opts;
+  const kind = KINDS[field];
+  const ctx = boardContext(db, kind, { country, meter, maxTop: topN });
+  return boardView(ctx, kind, bots, { topN, distBudget });
 }
 
-// One country's file content, or null when it has no real players and no bots on either board.
+const NO_BOTS = { stage: [], level: [], endless: [] };
+
+// Both world files from one set of queries: v1 (score stage board + endless, top 20) and
+// v2 (level stage board + endless, top 50). The endless top-50 snapshot, total, min and counts feed both.
+// `bots`: bots.botBoards() or null to publish real players only.
+async function buildWorld(db, now = new Date(), bots = null, { v1 = true, v2 = true, meter = { reads: 0 } } = {}) {
+  const b = bots || NO_BOTS;
+  const updatedAt = now.toISOString();
+  const endlessCtx = boardContext(db, KINDS.endless, { meter, maxTop: v2 ? TOP_V2 : TOP_V1 });
+  const jobs = {};
+  if (v1) {
+    const ctx = boardContext(db, KINDS.stage, { meter, maxTop: TOP_V1 });
+    jobs.stage1 = boardView(ctx, KINDS.stage, b.stage, { topN: TOP_V1, distBudget: WORLD_DIST_BUDGET.stage });
+    jobs.endless1 = boardView(endlessCtx, KINDS.endless, b.endless, { topN: TOP_V1, distBudget: WORLD_DIST_BUDGET.endless });
+  }
+  if (v2) {
+    const ctx = boardContext(db, KINDS.level, { meter, maxTop: TOP_V2 });
+    jobs.stage2 = boardView(ctx, KINDS.level, b.level, { topN: TOP_V2, distBudget: WORLD_DIST_BUDGET.level });
+    jobs.endless2 = boardView(endlessCtx, KINDS.endless, b.endless, { topN: TOP_V2, distBudget: WORLD_DIST_BUDGET.endless });
+  }
+  const r = {};
+  for (const [k, p] of Object.entries(jobs)) r[k] = await p;
+  return {
+    v1: v1 ? { v: 1, updatedAt, stage: r.stage1, endless: r.endless1 } : null,
+    v2: v2 ? { v: 2, updatedAt, stage: r.stage2, endless: r.endless2 } : null,
+  };
+}
+
+// v1 world file only.
+async function buildRanking(db, now = new Date(), bots = null) {
+  return (await buildWorld(db, now, bots, { v2: false })).v1;
+}
+
+// One country's v2 file content, or null when it has no real players and no bots on either board.
 async function buildCountryRanking(db, country, now, bots, opts = {}) {
   const mine = (list) => list.filter((b) => b.country === country);
-  const o = { ...opts, country };
-  const stage = await buildBoard(db, 'stage', mine(bots.stage), o);
+  const o = { ...opts, country, topN: TOP_V2 };
+  const stage = await buildBoard(db, 'level', mine(bots.level), o);
   const endless = await buildBoard(db, 'endless', mine(bots.endless), o);
   if (stage.total === 0 && endless.total === 0) return null;
-  return { v: 1, updatedAt: now.toISOString(), country, stage, endless };
+  return { v: 2, updatedAt: now.toISOString(), country, stage, endless };
 }
 
 // Compare published content ignoring updatedAt.
@@ -187,4 +262,13 @@ function sameContent(a, b) {
   return strip(a) === strip(b);
 }
 
-module.exports = { buildRanking, buildBoard, buildCountryRanking, sameContent, playerId, logSteps, endlessThresholds, stageThresholds };
+// 1.0.13 keeps reading the v1 files; set {"v1": false} in config.json (or RANKING_V1=0) to stop producing them.
+function v1Enabled(env = process.env, config = require('./config.json')) {
+  if (env.RANKING_V1 !== undefined && env.RANKING_V1 !== '') return env.RANKING_V1 !== '0';
+  return config.v1 !== false;
+}
+
+module.exports = {
+  buildRanking, buildWorld, buildBoard, buildCountryRanking, sameContent, v1Enabled, playerId, logSteps,
+  endlessThresholds, stageThresholds, TOP_V1, TOP_V2,
+};

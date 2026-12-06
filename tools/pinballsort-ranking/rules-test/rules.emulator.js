@@ -1,0 +1,142 @@
+'use strict';
+// Firestore rules tests for rank_players on the emulator:  npm install && npm test  (in this folder).
+// RULES_PATH overrides the rules file (default: the PinballSort server repo).
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const { initializeTestEnvironment, assertFails, assertSucceeds } = require('@firebase/rules-unit-testing');
+const { doc, setDoc, updateDoc, serverTimestamp, Timestamp } = require('firebase/firestore');
+
+const RULES_PATH = process.env.RULES_PATH || 'C:/Users/gupab/Documents/ChatGPT/PinballSort/server/firebase/firestore.rules';
+const HOUR = 3600e3;
+const enc = 3 * 1e13 + 500 * 1000 + 111; // tier 3, levels 1/1/1 -> consistent
+
+let env;
+test.before(async () => {
+  const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8089').split(':');
+  env = await initializeTestEnvironment({
+    projectId: 'demo-pinballsort',
+    firestore: { rules: fs.readFileSync(RULES_PATH, 'utf8'), host, port: Number(port) },
+  });
+});
+test.after(() => env.cleanup());
+test.beforeEach(() => env.clearFirestore());
+
+const ctx = (uid = 'u1') => env.authenticatedContext(uid, { firebase: { sign_in_provider: 'playgames.google.com' } });
+const ref = (uid = 'u1', c = ctx(uid)) => doc(c.firestore(), 'rank_players', uid);
+const base = (extra = {}) => ({ name: 'Kim', country: 'KR', stage: 100, endless: enc, v: 1, updatedAt: serverTimestamp(), ...extra });
+const T0 = Timestamp.fromMillis(Date.now() - 5 * HOUR);
+
+// Seed a document written in an earlier hour.
+async function seed(extra = {}) {
+  await env.withSecurityRulesDisabled((c) =>
+    setDoc(doc(c.firestore(), 'rank_players', 'u1'), { name: 'Kim', country: 'KR', stage: 100, endless: enc, v: 1, updatedAt: Timestamp.fromMillis(Date.now() - 2 * HOUR), ...extra }),
+  );
+}
+const upd = (fields) => updateDoc(ref(), { updatedAt: serverTimestamp(), ...fields });
+
+test('existing behaviour: 1.0.13 create and update without level', async () => {
+  await assertSucceeds(setDoc(ref(), base()));
+  await env.clearFirestore();
+  await seed();
+  await assertSucceeds(upd({ stage: 200 }));
+});
+
+test('existing behaviour: still rejected', async () => {
+  await assertFails(setDoc(ref('u1', env.unauthenticatedContext()), base()));
+  await assertFails(setDoc(ref('u2', ctx('u1')), base()));
+  await assertFails(setDoc(ref(), base({ v: 2 })));
+  await assertFails(setDoc(ref(), base({ extra: 1 })));
+  await assertFails(setDoc(ref(), base({ stage: -1 })));
+  await seed();
+  await assertFails(upd({ stage: 99 }));
+  await assertFails(upd({ endless: enc - 1000 }));
+  await assertFails(updateDoc(ref(), { updatedAt: Timestamp.fromMillis(Date.now()), stage: 101 }));
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'rank_players', 'u1'), { name: 'Kim', country: 'KR', stage: 100, endless: enc, v: 1, updatedAt: Timestamp.now() }));
+  await assertFails(upd({ stage: 101 })); // second write in the same server hour
+});
+
+test('create: level needs levelAt == request time', async () => {
+  await assertSucceeds(setDoc(ref(), base({ level: 7, levelAt: serverTimestamp() })));
+});
+
+test('create: level range and type', async () => {
+  for (const level of [0, 1, 100000]) {
+    await env.clearFirestore();
+    await assertSucceeds(setDoc(ref(), base({ level, levelAt: serverTimestamp() })));
+  }
+  for (const level of [-1, 100001, 1.5, '3', null, true]) {
+    await env.clearFirestore();
+    await assertFails(setDoc(ref(), base({ level, levelAt: serverTimestamp() })));
+  }
+});
+
+test('create: levelAt without level, level without levelAt, wrong timestamps are rejected', async () => {
+  await assertFails(setDoc(ref(), base({ levelAt: serverTimestamp() })));
+  await assertFails(setDoc(ref(), base({ level: 3 })));
+  await assertFails(setDoc(ref(), base({ level: 3, levelAt: Timestamp.fromMillis(Date.now() - HOUR) })));
+  await assertFails(setDoc(ref(), base({ level: 3, levelAt: Timestamp.fromMillis(Date.now() + HOUR) })));
+  await assertFails(setDoc(ref(), base({ level: 3, levelAt: 5 })));
+});
+
+test('update: first level on a doc without one stamps levelAt', async () => {
+  await seed();
+  await assertSucceeds(upd({ level: 4, levelAt: serverTimestamp() }));
+});
+test('update: first level without a fresh levelAt is rejected', async () => {
+  await seed();
+  await assertFails(upd({ level: 4 }));
+  await assertFails(upd({ level: 4, levelAt: T0 }));
+  await assertFails(upd({ level: 4, levelAt: Timestamp.fromMillis(Date.now() + HOUR) }));
+});
+
+test('update: a rising level must stamp levelAt with the server time', async () => {
+  await seed({ level: 5, levelAt: T0 });
+  await assertSucceeds(upd({ level: 6, levelAt: serverTimestamp() }));
+});
+test('update: a rising level keeping the old, an older, a future or no levelAt is rejected', async () => {
+  await seed({ level: 5, levelAt: T0 });
+  await assertFails(upd({ level: 6, levelAt: T0 }));
+  await assertFails(upd({ level: 6 }));
+  await assertFails(upd({ level: 6, levelAt: Timestamp.fromMillis(T0.toMillis() - 1000) }));
+  await assertFails(upd({ level: 6, levelAt: Timestamp.fromMillis(Date.now() + HOUR) }));
+});
+
+test('update: unchanged level keeps levelAt through an update mask', async () => {
+  await seed({ level: 5, levelAt: T0 });
+  await assertSucceeds(upd({ stage: 150 }));
+  await seed({ level: 5, levelAt: T0 });
+  await assertSucceeds(upd({ level: 5, stage: 150 }));
+});
+test('update: unchanged level may re-stamp levelAt to now but never to another time', async () => {
+  await seed({ level: 5, levelAt: T0 });
+  await assertFails(upd({ level: 5, levelAt: Timestamp.fromMillis(T0.toMillis() - 1000) }));
+  await assertFails(upd({ level: 5, levelAt: Timestamp.fromMillis(T0.toMillis() + 1000) }));
+  await assertFails(upd({ level: 5, levelAt: Timestamp.fromMillis(Date.now() + HOUR) }));
+  await assertSucceeds(upd({ level: 5, levelAt: serverTimestamp() }));
+});
+
+test('update: a lower level is rejected', async () => {
+  await seed({ level: 5, levelAt: T0 });
+  await assertFails(upd({ level: 4, levelAt: serverTimestamp() }));
+  await assertFails(upd({ level: 4 }));
+});
+
+test('update: levelAt cannot be added to or sent without a level', async () => {
+  await seed();
+  await assertFails(upd({ levelAt: serverTimestamp() }));
+  await assertFails(upd({ stage: 150, levelAt: T0 }));
+});
+
+test('update: level type and range are checked on updates too', async () => {
+  await seed({ level: 5, levelAt: T0 });
+  await assertFails(upd({ level: 100001, levelAt: serverTimestamp() }));
+  await assertFails(upd({ level: 6.5, levelAt: serverTimestamp() }));
+  await assertFails(upd({ level: '6', levelAt: serverTimestamp() }));
+});
+
+test('1.0.13 full overwrite (no level fields) on a 1.0.14 doc is accepted', async () => {
+  await seed({ level: 5, levelAt: T0 });
+  await assertSucceeds(setDoc(ref(), base({ stage: 150 })));
+});

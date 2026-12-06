@@ -78,8 +78,21 @@ function grow(start, cap, days, d) {
   return start + Math.floor(((cap - start) * Math.min(d, days)) / days);
 }
 
+// Highest cleared stage (v2 stage board); the score below is the total after exactly these stages.
+function levelValue(bot, d) {
+  return grow(bot.stageStart, bot.stageCap, bot.days, d);
+}
+
+// UTC midnight of the first day the bot stood at its current level (growth is monotone).
+function levelAtValue(bot, d) {
+  const level = levelValue(bot, d);
+  let day = 0;
+  while (levelValue(bot, day) < level) day++;
+  return EPOCH_MS + day * 86400000;
+}
+
 function stageValue(bot, d) {
-  return stageTotalAfter(grow(bot.stageStart, bot.stageCap, bot.days, d)) + bot.stageOffset;
+  return stageTotalAfter(levelValue(bot, d)) + bot.stageOffset;
 }
 
 function endlessValue(bot, d) {
@@ -91,7 +104,9 @@ function endlessValue(bot, d) {
 function botBoards(now) {
   const d = daysSinceEpoch(now);
   const mk = (fn) => BOTS.map((bot) => ({ id: bot.id, name: bot.name, country: bot.country, value: fn(bot, d) }));
-  return { stage: mk(stageValue), endless: mk(endlessValue) };
+  // level bots carry score and levelAt (ms) so equal levels order like real players.
+  const level = BOTS.map((bot) => ({ id: bot.id, name: bot.name, country: bot.country, value: levelValue(bot, d), score: stageValue(bot, d), at: levelAtValue(bot, d) }));
+  return { stage: mk(stageValue), level, endless: mk(endlessValue) };
 }
 
 // Bots switch. Default on. To turn them off without repo admin rights, commit
@@ -102,4 +117,4 @@ function botsEnabled(env = process.env, config = require('./config.json')) {
   return config.bots !== false;
 }
 
-module.exports = { BOTS, botBoards, botsEnabled, stageValue, endlessValue, stageTotalAfter, daysSinceEpoch };
+module.exports = { BOTS, botBoards, botsEnabled, levelValue, stageValue, endlessValue, stageTotalAfter, daysSinceEpoch };

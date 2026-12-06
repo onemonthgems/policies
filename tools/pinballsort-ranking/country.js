@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
 const { buildCountryRanking, sameContent } = require('./ranking');
@@ -8,11 +8,11 @@ const CHANGED_WINDOW_MS = 65 * 60 * 1000; // previous server hour plus overlap
 const DAILY_WINDOW_MS = 25 * 3600 * 1000; // daily run: catches countries without a file
 const CHANGED_LIMIT = 150; // max changed docs read per normal run (1 read each)
 const DAILY_CHANGED_LIMIT = 1500;
-const RUN_BUDGET = 300; // country boards per normal run
+const RUN_BUDGET = 200; // country boards per normal run
 const DAILY_BUDGET = 2500; // first run of the UTC day: full refresh
 const COUNTRY_DIST_BUDGET = 80; // per-board count-query budget (total count included)
-const BOARD_FIXED_READS = 21; // top-20 query + min query
-const SMALL_COUNTRY_READS = 2 * BOARD_FIXED_READS; // a country below 20 real players per board
+const FULL_TOP = 50; // v2 lists hold up to 50 entries
+const BOARD_FIXED_READS = FULL_TOP + 1; // top-50 query + min query
 const TIME_LIMIT_MS = 120 * 1000; // stop starting countries after this
 const PENDING = '_pending.json'; // {pending:[CC...] FIFO, cursor: ISO|null}
 const FILE_RE = /^([A-Z]{2})\.json$/;
@@ -47,15 +47,17 @@ async function changedCountries(db, from, inclusive, limit) {
   return { counts, cursor, reads: Math.max(1, snap.docs.length) };
 }
 
-// Worst-case reads of recomputing a country, from its previous file; 0 when it was small.
+// Reads needed to start a country, from its previous file: a country below 50 real players per board
+// needs no count queries. Unknown or newly grown countries may cost up to 2 x COUNTRY_DIST_BUDGET more
+// than assumed, so a run can end at most that far over its budget.
 function estimateReads(prev) {
-  if (!prev) return { need: 0, huge: false };
-  const full = prev.stage.top.length >= 20 || prev.endless.top.length >= 20;
-  if (!full) return { need: 0, huge: false };
+  const fixed = 2 * BOARD_FIXED_READS;
+  if (!prev) return { need: fixed, huge: false };
+  const full = prev.stage.top.length >= FULL_TOP || prev.endless.top.length >= FULL_TOP;
+  if (!full) return { need: fixed, huge: false };
   const totalCost = Math.ceil(Math.max(prev.stage.total, prev.endless.total) / 1000);
-  return { need: 2 * (BOARD_FIXED_READS + Math.max(COUNTRY_DIST_BUDGET, totalCost)), huge: totalCost > COUNTRY_DIST_BUDGET };
+  return { need: fixed + 2 * Math.max(COUNTRY_DIST_BUDGET, totalCost), huge: totalCost > COUNTRY_DIST_BUDGET };
 }
-
 // Recomputes the needed country files in `dir`; returns what changed. `bots`: botBoards() or {stage:[],endless:[]}.
 async function runCountryPass(db, opts) {
   const { dir, now, bots, daily, timeLimitMs = TIME_LIMIT_MS, clock = Date.now } = opts;
@@ -74,7 +76,7 @@ async function runCountryPass(db, opts) {
   const todo = new Set([...pending, ...counts.keys()]);
   if (daily || files.length === 0) {
     for (const c of files) todo.add(c);
-    for (const b of [...bots.stage, ...bots.endless]) todo.add(b.country);
+    for (const b of [...bots.level, ...bots.endless]) todo.add(b.country);
   }
   const rest = [...todo].filter((c) => !pending.includes(c)).sort((a, b) => (counts.get(b) || 0) - (counts.get(a) || 0) || (a < b ? -1 : 1));
   const order = [...pending.filter((c) => todo.has(c)), ...rest];
@@ -90,7 +92,7 @@ async function runCountryPass(db, opts) {
     const { need, huge } = estimateReads(prev);
     if (huge && !daily) continue; // too expensive for hourly runs; the daily pass refreshes it
     const left = budget - meter.reads;
-    if (clock() - startedAt >= timeLimitMs || left <= 0 || left < need) {
+    if (clock() - startedAt >= timeLimitMs || left <= 0 || left < Math.min(need, budget)) {
       deferred.push(cc);
       continue;
     }
@@ -126,4 +128,9 @@ async function runCountryPass(db, opts) {
   return { written, removed, skipped: nextPending.pending, cursor: nextPending.cursor, reads: meter.reads, changedReads: changed.reads };
 }
 
-module.exports = { runCountryPass, CHANGED_LIMIT, DAILY_CHANGED_LIMIT, RUN_BUDGET, DAILY_BUDGET };
+// The v1 country files are consumed by no released app; drop them once v2 country files exist.
+function dropLegacyDir(dir, legacyDir) {
+  if (listFiles(dir).length && fs.existsSync(legacyDir)) fs.rmSync(legacyDir, { recursive: true });
+}
+
+module.exports = { dropLegacyDir, runCountryPass, CHANGED_LIMIT, DAILY_CHANGED_LIMIT, RUN_BUDGET, DAILY_BUDGET };
