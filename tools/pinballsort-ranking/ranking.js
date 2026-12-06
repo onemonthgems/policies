@@ -60,10 +60,12 @@ function sanitize(doc, field) {
   };
 }
 
-async function buildBoard(db, field) {
+// `bots`: optional [{id,name,country,value}] ranked together with the real players.
+async function buildBoard(db, field, bots = []) {
   const col = db.collection('rank_players');
   const positive = () => col.where(field, '>', 0);
   const countOf = async (q) => (await q.count().get()).data().count;
+  const liveBots = bots.filter((b) => b.value > 0);
 
   const topSnap = await col
     .where(field, '>', 0)
@@ -71,27 +73,41 @@ async function buildBoard(db, field) {
     .orderBy('updatedAt', 'asc')
     .limit(TOP_N)
     .get();
-  if (topSnap.empty) return { total: 0, top: [], dist: [] };
-  const top = topSnap.docs.map((doc) => sanitize(doc, field));
+  if (topSnap.empty && liveBots.length === 0) return { total: 0, top: [], dist: [] };
+  const realEmpty = topSnap.empty;
+  // Real players come first and the sort is stable: on equal value a real player outranks a bot.
+  const top = [...topSnap.docs.map((doc) => sanitize(doc, field)), ...liveBots]
+    .sort((a, b) => b.value - a.value)
+    .slice(0, TOP_N)
+    .map(({ id, name, country, value }) => ({ id, name, country, value }));
 
-  let total = await countOf(positive());
+  const botsAtOrAbove = (th) => liveBots.filter((b) => b.value >= th).length;
+  const realTotal = realEmpty ? 0 : await countOf(positive());
+  let total = realTotal + liveBots.length;
   // The total query itself is billed (1 read per 1000 matches) against the budget.
-  let spent = Math.ceil(total / 1000) || 1;
-  const minSnap = await col.where(field, '>', 0).orderBy(field, 'asc').limit(1).get();
-  const minV = minSnap.docs[0].data()[field];
+  let spent = realEmpty ? 0 : Math.ceil(realTotal / 1000) || 1;
+  let minV = Math.min(...liveBots.map((b) => b.value), Infinity);
+  if (!realEmpty) {
+    const minSnap = await col.where(field, '>', 0).orderBy(field, 'asc').limit(1).get();
+    minV = Math.min(minV, minSnap.docs[0].data()[field]);
+  }
 
   const thresholds = field === 'stage' ? stageThresholds(minV, top) : endlessThresholds(minV, top);
   // Count cost is ~1 read per 1000 matches and grows as the threshold drops, so go
   // from the top down. A count can never match more than `total` docs, so skip
   // any query whose worst case would cross the budget. The lowest entry
   // (min value -> total) is already known and free.
-  const worstCase = Math.ceil(total / 1000) || 1;
+  const worstCase = Math.ceil(realTotal / 1000) || 1;
   const dist = [];
   for (const th of thresholds.filter((t) => t > minV).reverse()) {
+    if (realEmpty) {
+      dist.push([th, botsAtOrAbove(th)]);
+      continue;
+    }
     if (spent + worstCase > DIST_READ_BUDGET) continue;
     const c = await countOf(col.where(field, '>=', th));
     spent += Math.ceil(c / 1000) || 1;
-    dist.push([th, c]);
+    dist.push([th, c + botsAtOrAbove(th)]);
   }
   dist.push([minV, total]);
   // Counts run at different instants; make them monotone and total >= every count.
@@ -101,8 +117,12 @@ async function buildBoard(db, field) {
   return { total, top, dist };
 }
 
-async function buildRanking(db, now = new Date()) {
-  const [stage, endless] = await Promise.all([buildBoard(db, 'stage'), buildBoard(db, 'endless')]);
+// `bots`: optional {stage:[], endless:[]} from bots.botBoards(); omit to publish real players only.
+async function buildRanking(db, now = new Date(), bots = null) {
+  const [stage, endless] = await Promise.all([
+    buildBoard(db, 'stage', bots ? bots.stage : []),
+    buildBoard(db, 'endless', bots ? bots.endless : []),
+  ]);
   return { v: 1, updatedAt: now.toISOString(), stage, endless };
 }
 
