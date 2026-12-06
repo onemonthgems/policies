@@ -110,7 +110,8 @@ async function buildBoard(db, field, bots = [], opts = {}) {
 
   const botsAtOrAbove = (th) => liveBots.filter((b) => b.value >= th).length;
   const realLocalAtOrAbove = (th) => realTop.filter((p) => p.value >= th).length;
-  const realTotal = allLocal ? realTop.length : await countOf(positive());  let total = realTotal + liveBots.length;
+  const realTotal = allLocal ? realTop.length : await countOf(positive());
+  let total = realTotal + liveBots.length;
   // The total query itself is billed (1 read per 1000 matches) against the budget.
   let spent = allLocal ? 0 : Math.ceil(realTotal / 1000) || 1;
   const botMin = Math.min(...liveBots.map((b) => b.value));
@@ -118,9 +119,8 @@ async function buildBoard(db, field, bots = [], opts = {}) {
   if (allLocal) {
     if (realTop.length) realMin = realV20;
   } else {
-    // Country queries use the exact reverse of the (country, field DESC, updatedAt ASC) index.
-    const minQ = col.where(field, '>', 0).orderBy(field, 'asc');
-    const minSnap = await (country ? minQ.orderBy('updatedAt', 'desc') : minQ).limit(1).get();
+    // Country queries need the (country ASC, field ASC) index; count queries use it too.
+    const minSnap = await col.where(field, '>', 0).orderBy(field, 'asc').limit(1).get();
     meter.reads += 1;
     realMin = minSnap.docs[0].data()[field];
   }

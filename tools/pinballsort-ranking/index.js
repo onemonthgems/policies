@@ -8,7 +8,7 @@ const { botBoards, botsEnabled } = require('./bots');
 const { runCountryPass } = require('./country');
 
 const COUNTRY_DIR = path.resolve(__dirname, '../../pinballsort/ranking/country');
-const OUT =path.resolve(__dirname, '../../pinballsort/ranking/ranking.json');
+const OUT = path.resolve(__dirname, '../../pinballsort/ranking/ranking.json');
 
 async function main() {
   const db = new Firestore({ projectId: 'pinballsort' });

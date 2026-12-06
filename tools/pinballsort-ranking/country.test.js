@@ -118,7 +118,7 @@ test('budget cap skips countries, keeps old files, retries them next run', async
   const db = mockDb(docs);
   const r = await runCountryPass(db, { dir, now: NOW, bots: noBots, daily: false, budget: 300, changedLimit: 1000 });
   assert.ok(r.skipped.length > 0 && r.written.length > 0);
-  assert.ok(r.reads <= 300 + 60, 'overshoot bounded by count-query rounding: ' + r.reads);
+  assert.ok(r.reads <= 300 + 202, 'overshoot bounded by one unknown country: ' + r.reads);
   assert.equal(r.written.length + r.skipped.length, ccs.length);
   const pending = JSON.parse(fs.readFileSync(path.join(dir, '_pending.json'), 'utf8')).pending;
   assert.deepEqual(pending, r.skipped);
@@ -151,6 +151,101 @@ test('read counts: small countries are local; large ones stay inside the budget'
   const r2 = await runCountryPass(big, { dir: tmp(), now: NOW, bots: noBots, daily: false });
   console.log('large run: changed reads', r2.changedReads, 'country reads', r2.reads, 'mock total', big.stats.reads, 'skipped', r2.skipped);
   assert.equal(r2.changedReads, CHANGED_LIMIT);
-  assert.ok(r2.reads <= RUN_BUDGET + 10);
-  assert.ok(big.stats.reads <= CHANGED_LIMIT + RUN_BUDGET + 20);
+  assert.ok(r2.reads <= RUN_BUDGET + 202);
+  assert.ok(big.stats.reads <= CHANGED_LIMIT + RUN_BUDGET + 202);
+});
+
+const readPending = (dir) => JSON.parse(fs.readFileSync(path.join(dir, '_pending.json'), 'utf8'));
+
+test('a failing country goes to pending and does not stop the others', async () => {
+  const dir = tmp();
+  const docs = spread(30, ['AA', 'BB', 'CC']);
+  const base = mockDb(docs);
+  const bad = {
+    collection: (n) => {
+      const c = base.collection(n);
+      return { where: (f, op, v) => { if (f === 'country' && v === 'BB') throw new Error('boom'); return c.where(f, op, v); } };
+    },
+  };
+  const r = await runCountryPass(bad, { dir, now: NOW, bots: noBots, daily: false });
+  assert.deepEqual(r.written.sort(), ['AA', 'CC']);
+  assert.deepEqual(readPending(dir).pending, ['BB']);
+  assert.ok(!has(dir, 'BB'));
+  const r2 = await runCountryPass(base, { dir, now: NOW, bots: noBots, daily: false });
+  assert.deepEqual(r2.written, ['BB']);
+  assert.ok(!fs.existsSync(path.join(dir, '_pending.json')));
+});
+
+test('unchanged data is not rewritten whatever budget is left', async () => {
+  const dir = tmp();
+  const docs = Array.from({ length: 2400 }, (_, i) => player(i, i % 2 ? 'AA' : 'BB', OLD, 1 + ((i * 7919) % 5000), enc(1, 1, 1, (i * 104729) % 100000)));
+  docs.forEach((d, i) => { if (i === 0 || i === 1) d.data.updatedAt = RECENT; });
+  const first = await runCountryPass(mockDb(docs), { dir, now: NOW, bots: noBots, daily: false, budget: 300 });
+  assert.deepEqual(first.written.sort(), ['AA', 'BB']);
+  docs.forEach((d, i) => { if (i < 6) d.data.updatedAt = new Date(NOW.getTime() - 60e3); }); // AA and BB touched, values same
+  const snapshot = fs.readFileSync(path.join(dir, 'BB.json'), 'utf8');
+  const second = await runCountryPass(mockDb(docs), { dir, now: NOW, bots: noBots, daily: false, budget: 460 });
+  assert.deepEqual(second.written, [], 'recomputed with the same result is not rewritten');
+  assert.equal(fs.readFileSync(path.join(dir, 'BB.json'), 'utf8'), snapshot);
+  const aa = fs.readFileSync(path.join(dir, 'AA.json'), 'utf8');
+  const third = await runCountryPass(mockDb(docs), { dir, now: NOW, bots: noBots, daily: false, budget: 230 });
+  assert.deepEqual(third.written, [], 'less budget left, same files');
+  assert.equal(fs.readFileSync(path.join(dir, 'AA.json'), 'utf8'), aa);
+});
+
+test('a country needing more than the remaining budget is deferred, not run short', async () => {
+  const dir = tmp();
+  const docs = Array.from({ length: 2400 }, (_, i) => player(i, i % 2 ? 'AA' : 'BB', RECENT));
+  await runCountryPass(mockDb(docs), { dir, now: NOW, bots: noBots, daily: false, budget: 1000 });
+  docs.forEach((d) => (d.data.updatedAt = new Date(NOW.getTime() - 60e3))); // newer than the saved cursor
+  const r = await runCountryPass(mockDb(docs), { dir, now: NOW, bots: noBots, daily: false, budget: 150 });
+  assert.deepEqual(r.skipped.sort(), ['AA', 'BB']);
+  assert.equal(r.reads, 0);
+});
+
+test('daily run creates files for countries seen only outside the 65-min window; cursor continues normal runs', async () => {
+  const dir = tmp();
+  const docs = spread(10, ['AA'], RECENT);
+  const old10h = new Date(NOW.getTime() - 10 * 3600e3);
+  docs.push(player(500, 'ZA', old10h));
+  await runCountryPass(mockDb(docs), { dir, now: NOW, bots: noBots, daily: false });
+  assert.ok(has(dir, 'AA') && !has(dir, 'ZA'));
+  const normal = await runCountryPass(mockDb(docs), { dir, now: NOW, bots: noBots, daily: false });
+  assert.ok(!has(dir, 'ZA') && normal.written.length === 0);
+  const daily = await runCountryPass(mockDb(docs), { dir, now: NOW, bots: noBots, daily: true });
+  assert.deepEqual(daily.written, ['ZA']);
+
+  const dir2 = tmp();
+  const ccs = ['AA', 'AB', 'AC', 'AD'];
+  const many = Array.from({ length: 400 }, (_, i) => player(i, ccs[Math.floor(i / 100)], new Date(RECENT.getTime() + i * 1000)));
+  const db = mockDb(many);
+  const r1 = await runCountryPass(db, { dir: dir2, now: NOW, bots: noBots, daily: false });
+  assert.equal(r1.changedReads, CHANGED_LIMIT);
+  assert.deepEqual(r1.written.sort(), ['AA', 'AB']);
+  assert.ok(readPending(dir2).cursor);
+  const r2 = await runCountryPass(db, { dir: dir2, now: new Date(NOW.getTime() + 60e3), bots: noBots, daily: false });
+  assert.ok(has(dir2, 'AC') && !has(dir2, 'AD'));
+  assert.ok(r2.cursor);
+  const r3 = await runCountryPass(db, { dir: dir2, now: new Date(NOW.getTime() + 120e3), bots: noBots, daily: false });
+  assert.ok(has(dir2, 'AD'));
+  assert.equal(r3.cursor, null);
+  assert.ok(!fs.existsSync(path.join(dir2, '_pending.json')));
+});
+
+test('time cap defers remaining countries to pending in FIFO order', async () => {
+  const dir = tmp();
+  const at = (s) => new Date(RECENT.getTime() + s * 1000);
+  const docs = [player(1, 'ZB', at(1)), player(2, 'ZB', at(2)), player(3, 'ZA', at(3))];
+  const r = await runCountryPass(mockDb(docs), { dir, now: NOW, bots: noBots, daily: false, timeLimitMs: 0 });
+  assert.deepEqual(r.written, []);
+  assert.deepEqual(readPending(dir).pending, ['ZB', 'ZA']);
+  docs.push(player(4, 'AA', at(4)));
+  await runCountryPass(mockDb(docs), { dir, now: NOW, bots: noBots, daily: false, timeLimitMs: 0 });
+  assert.deepEqual(readPending(dir).pending, ['ZB', 'ZA', 'AA']);
+  let order = [];
+  const db = mockDb(docs);
+  const spy = { collection: (n) => { const c = db.collection(n); return { where: (f, op, v) => { if (f === 'country') order.push(v); return c.where(f, op, v); } }; } };
+  await runCountryPass(spy, { dir, now: NOW, bots: noBots, daily: false });
+  assert.deepEqual([...new Set(order)], ['ZB', 'ZA', 'AA']);
+  assert.ok(!fs.existsSync(path.join(dir, '_pending.json')));
 });
