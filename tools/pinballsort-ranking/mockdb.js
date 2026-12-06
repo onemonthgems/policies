@@ -7,7 +7,7 @@ function mockDb(docs) {
     const run = () => {
       let r = docs.filter((d) =>
         filters.every(([f, op, v]) =>
-          op === '>' ? d.data[f] > v : op === '==' ? d.data[f] === v : d.data[f] >= v,
+          op === '>' ? d.data[f] > v : op === '<' ? d.data[f] < v : op === '==' ? d.data[f] === v : d.data[f] >= v,
         ),
       );
       r = r.slice().sort((a, b) => {

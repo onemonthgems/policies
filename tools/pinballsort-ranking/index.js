@@ -27,9 +27,15 @@ async function main() {
   const db = new Firestore({ projectId: 'pinballsort' });
   const now = new Date();
   const bots = botsEnabled() ? botBoards(now) : null;
-  const world = await buildWorld(db, now, bots, { v1: v1Enabled() });
+  const prevV2 = fs.existsSync(OUT_V2) ? JSON.parse(fs.readFileSync(OUT_V2, 'utf8')) : null;
+  const world = await buildWorld(db, now, bots, { v1: v1Enabled(), prev: prevV2 });
   if (world.v1) publish(OUT_V1, world.v1);
-  publish(OUT_V2, world.v2);
+  // A v2 failure keeps the old v2 files and must not block v1 or the country pass.
+  if (world.v2) publish(OUT_V2, world.v2);
+  else if (world.v2Error) {
+    console.error(world.v2Error);
+    console.log('::warning::v2 world board failed; old v2 file kept');
+  }
   // A country-pass failure must not block publishing the world files written above.
   try {
     const r = await runCountryPass(db, {

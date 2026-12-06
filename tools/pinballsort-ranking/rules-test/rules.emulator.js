@@ -1,13 +1,16 @@
 'use strict';
 // Firestore rules tests for rank_players on the emulator:  npm install && npm test  (in this folder).
-// RULES_PATH overrides the rules file (default: the PinballSort server repo).
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const { initializeTestEnvironment, assertFails, assertSucceeds } = require('@firebase/rules-unit-testing');
 const { doc, setDoc, updateDoc, serverTimestamp, Timestamp } = require('firebase/firestore');
 
-const RULES_PATH = process.env.RULES_PATH || 'C:/Users/gupab/Documents/ChatGPT/PinballSort/server/firebase/firestore.rules';
+// The rules live in the PinballSort server repo: RULES_PATH=<path to firestore.rules> npm test
+const RULES_PATH = process.env.RULES_PATH;
+if (!RULES_PATH || !fs.existsSync(RULES_PATH)) {
+  throw new Error('Set RULES_PATH to the firestore.rules file to test (PinballSort/server/firebase/firestore.rules).');
+}
 const HOUR = 3600e3;
 const enc = 3 * 1e13 + 500 * 1000 + 111; // tier 3, levels 1/1/1 -> consistent
 
@@ -136,7 +139,17 @@ test('update: level type and range are checked on updates too', async () => {
   await assertFails(upd({ level: '6', levelAt: serverTimestamp() }));
 });
 
-test('1.0.13 full overwrite (no level fields) on a 1.0.14 doc is accepted', async () => {
+test('a 1.0.13 full overwrite (no level fields) of a 1.0.14 doc is rejected: level cannot be dropped', async () => {
   await seed({ level: 5, levelAt: T0 });
+  await assertFails(setDoc(ref(), base({ stage: 150 })));
+});
+
+test('payload without level/levelAt (1.0.14 client at level 0) is accepted on create and on update of a doc without level', async () => {
+  await assertSucceeds(setDoc(ref(), base()));
+  await env.clearFirestore();
+  await seed();
+  await assertSucceeds(upd({ stage: 150 }));
+  await env.clearFirestore();
+  await seed();
   await assertSucceeds(setDoc(ref(), base({ stage: 150 })));
 });

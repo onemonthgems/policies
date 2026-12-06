@@ -123,3 +123,46 @@ test('v1 switch and legacy country dir removal', () => {
   dropLegacyDir(v2, legacy);
   assert.ok(!fs.existsSync(legacy));
 });
+test('v2 failure leaves v1 intact and is returned, not thrown', async () => {
+  const inner = mockDb(dataset(500));
+  const db = {
+    collection: (n) => {
+      const c = inner.collection(n);
+      return { ...c, where: (f, ...a) => { if (f === 'level') throw new Error('boom'); return c.where(f, ...a); } };
+    },
+  };
+  const w = await buildWorld(db, NOW, bots);
+  assert.equal(w.v2, null);
+  assert.match(w.v2Error.message, /boom/);
+  const ok = await buildWorld(mockDb(dataset(500)), NOW, bots, { v2: false });
+  assert.equal(JSON.stringify(w.v1), JSON.stringify(ok.v1));
+});
+
+test('v1 output does not depend on v2 sharing the endless counts; v2 reuses them', async () => {
+  const { players } = require('./simulate');
+  const docs = players(20000);
+  const both = { reads: 0 };
+  const only1 = { reads: 0 };
+  const w = await buildWorld(mockDb(docs), NOW, bots, { meter: both });
+  const o = await buildWorld(mockDb(docs), NOW, bots, { v2: false, meter: only1 });
+  assert.equal(JSON.stringify(w.v1), JSON.stringify(o.v1));
+  // Endless billing is one budget: v2 adds its level board and top-50 query, not another 500.
+  const v2Only = { reads: 0 };
+  await buildWorld(mockDb(docs), NOW, bots, { v1: false, meter: v2Only });
+  assert.ok(both.reads <= only1.reads + v2Only.reads - 40, `${both.reads} shared vs ${only1.reads}+${v2Only.reads}`);
+});
+
+for (const n of [60000, 150000]) {
+  test(`v2 level dist keeps thresholds below the top 15 levels at ${n} players`, async () => {
+    const { players } = require('./simulate');
+    const db = mockDb(players(n));
+    const meter = { reads: 0 };
+    const w = await buildWorld(db, NOW, bots, { v1: false, meter });
+    const prev = await buildWorld(db, NOW, bots, { v1: false, prev: w.v2 });
+    const d = prev.v2.stage.dist;
+    assert.ok(d.length >= 5, `level dist has ${d.length} entries`);
+    assert.ok(d.filter(([t]) => t > 3 && t <= 32).length >= 1, 'mid-level thresholds exist: ' + d.map(([t]) => t));
+    for (let i = 1; i < d.length; i++) assert.ok(d[i - 1][0] > d[i][0] && d[i - 1][1] <= d[i][1]);
+    assert.ok(meter.reads < 1300, `world v2 reads ${meter.reads}`);
+  });
+}

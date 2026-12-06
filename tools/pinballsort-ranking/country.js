@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
 const { buildCountryRanking, sameContent } = require('./ranking');
@@ -8,7 +8,7 @@ const CHANGED_WINDOW_MS = 65 * 60 * 1000; // previous server hour plus overlap
 const DAILY_WINDOW_MS = 25 * 3600 * 1000; // daily run: catches countries without a file
 const CHANGED_LIMIT = 150; // max changed docs read per normal run (1 read each)
 const DAILY_CHANGED_LIMIT = 1500;
-const RUN_BUDGET = 200; // country boards per normal run
+const RUN_BUDGET = 150; // country boards per normal run
 const DAILY_BUDGET = 2500; // first run of the UTC day: full refresh
 const COUNTRY_DIST_BUDGET = 80; // per-board count-query budget (total count included)
 const FULL_TOP = 50; // v2 lists hold up to 50 entries
