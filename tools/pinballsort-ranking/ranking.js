@@ -144,6 +144,16 @@ async function buildBoard(db, field, bots = [], opts = {}) {
     spent += Math.ceil(c / 1000) || 1;
     dist.push([th, c + botsAtOrAbove(th)]);
   }
+  // Every distinct value in the merged top list is a threshold with an exact local count, so
+  // small boards stay fine-grained. Values at or below the 20th real value are not exact
+  // (ties and unseen docs), so they only count when every real doc is in the snapshot.
+  const have = new Set(dist.map(([t]) => t));
+  for (const { value } of top) {
+    if (value <= minV || have.has(value) || (!allLocal && value <= realV20)) continue;
+    have.add(value);
+    dist.push([value, realLocalAtOrAbove(value) + botsAtOrAbove(value)]);
+  }
+  dist.sort((a, b) => b[0] - a[0]);
   dist.push([minV, total]);
   // Counts run at different instants; make them monotone and total >= every count.
   total = Math.max(total, ...dist.map(([, c]) => c));

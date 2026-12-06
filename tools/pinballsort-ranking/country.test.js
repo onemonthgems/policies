@@ -249,3 +249,26 @@ test('time cap defers remaining countries to pending in FIFO order', async () =>
   assert.deepEqual([...new Set(order)], ['ZB', 'ZA', 'AA']);
   assert.ok(!fs.existsSync(path.join(dir, '_pending.json')));
 });
+test('dist has a threshold at every top value, so small boards give fine TopPercent', async () => {
+  const topPercent = (board, v) => {
+    const th = board.dist.filter(([t]) => t <= v).map(([t]) => t).sort((a, b) => b - a)[0];
+    return Math.ceil((100 * board.dist.find(([t]) => t === th)[1]) / board.total);
+  };
+  const dir = tmp();
+  await runCountryPass(mockDb([]), { dir, now: NOW, bots: { stage: bots.stage.filter((x) => x.country === 'KR'), endless: [] }, daily: false });
+  const stage = read(dir, 'KR').stage;
+  assert.equal(stage.total, 4);
+  assert.deepEqual(stage.dist.map(([t]) => t), [...stage.top.map((e) => e.value)].sort((a, b) => b - a).filter((v, i, a) => a.indexOf(v) === i));
+  assert.ok(topPercent(stage, 100000) <= 50, 'player at #2 sees <= 50%');
+  assert.ok(stage.dist.every(([, c], i, a) => i === 0 || c >= a[i - 1][1]));
+
+  // read counts unchanged and world file only gains thresholds
+  const docs = spread(30, ['AA', 'BB']);
+  const db = mockDb(docs);
+  const w = await buildRanking(db, NOW, bots);
+  const reads = db.stats.reads;
+  assert.ok(w.stage.dist.every(([t, c], i, a) => i === 0 || (t < a[i - 1][0] && c >= a[i - 1][1])));
+  const db2 = mockDb(docs);
+  await buildRanking(db2, NOW, bots);
+  assert.equal(db2.stats.reads, reads);
+});
