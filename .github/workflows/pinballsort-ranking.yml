@@ -3,6 +3,8 @@ name: pinballsort-ranking
 on:
   schedule:
     # Minute 05 of every UTC hour: publishes the records written during the previous server hour (clients fetch after HH:20).
+    # GitHub's scheduler never fired this cron for this repo, so the relaunch job below keeps the hourly chain going;
+    # the cron stays as a backup starter.
     - cron: '5 * * * *'
   workflow_dispatch:
 
@@ -69,3 +71,30 @@ jobs:
             -H "Authorization: Bearer ${{ github.token }}" \
             -H "Accept: application/vnd.github+json" \
             https://api.github.com/repos/${{ github.repository }}/pages/builds
+
+  # Self-relaunching hourly chain: a workflow_dispatch sent with GITHUB_TOKEN does start a new run (the documented
+  # exception), so each run waits until the next HH:05 UTC and starts the next one, even if publishing failed.
+  relaunch:
+    needs: publish
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      actions: write
+    steps:
+      - name: Wait for the next HH:05 UTC and start the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          now=$(date -u +%s)
+          next=$(( (now / 3600 + 1) * 3600 + 300 ))
+          sleep $(( next - now ))
+          # Never start a second chain: skip when another run (e.g. a manual or scheduled one) is already waiting.
+          others=$(gh run list --workflow pinballsort-ranking.yml --limit 20 --json databaseId,status \
+            --jq "[.[] | select(.databaseId != ${{ github.run_id }} and .status != \"completed\")] | length")
+          if [ "$others" -gt 0 ]; then
+            echo "another run is already queued or running; not starting a duplicate"
+            exit 0
+          fi
+          gh workflow run pinballsort-ranking.yml --ref master
