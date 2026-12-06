@@ -5,7 +5,9 @@ const TOP_N = 20;
 const TIER_UNIT = 1e13;
 const MAX_TIER = 12;
 const STAGE_STEPS = 20;
-const ENDLESS_RAW_STEPS = 8;
+const STAGE_GAP_STEPS = 30; // steps between the lowest real player and the lowest bot
+const ENDLESS_RAW_STEPS = 30; // per tier
+const TIER_RAW_CEIL = 20000; // highest raw score sampled in tiers below the 20th place's tier
 const DIST_READ_BUDGET = 500; // per board, total query + dist counts (top/min queries add ~21)
 
 function playerId(uid) {
@@ -24,12 +26,20 @@ function logSteps(lo, hi, n) {
   return [...out].sort((a, b) => a - b);
 }
 
-function stageThresholds(minV, top) {
-  return logSteps(minV, top[top.length - 1].value, STAGE_STEPS);
+// With bots the crowd sits above the lowest bot, so the real-only range below it gets
+// its own few steps and the rest go to the bot range up to the 20th place.
+function stageThresholds(minV, top, botMin = Infinity) {
+  const v20 = top[top.length - 1].value;
+  if (botMin > minV && botMin < v20) {
+    return [...new Set([...logSteps(minV, botMin, STAGE_GAP_STEPS), ...logSteps(botMin, v20, STAGE_STEPS)])].sort(
+      (a, b) => a - b,
+    );
+  }
+  return logSteps(minV, v20, STAGE_STEPS);
 }
 
 // Encoded endless: tier*1e13 + raw*1000 + ... Tier boundaries first, then raw
-// sub-steps inside the tier of the last top entry.
+// sub-steps inside every tier from the lowest value's tier up to the 20th place's tier.
 function endlessThresholds(minV, top) {
   const maxV = top[0].value;
   const v20 = top[top.length - 1].value;
@@ -38,10 +48,14 @@ function endlessThresholds(minV, top) {
     const th = t * TIER_UNIT;
     if (th > minV && th <= maxV) set.add(th);
   }
-  const base = Math.floor(v20 / TIER_UNIT) * TIER_UNIT;
-  const raw20 = Math.floor((v20 - base) / 1000);
-  if (raw20 >= 1) {
-    for (const r of logSteps(1, raw20, ENDLESS_RAW_STEPS)) {
+  const minTier = Math.floor(minV / TIER_UNIT);
+  const topTier = Math.floor(v20 / TIER_UNIT);
+  for (let t = minTier; t <= topTier; t++) {
+    const base = t * TIER_UNIT;
+    const lo = t === minTier ? Math.max(1, Math.floor((minV - base) / 1000)) : 100;
+    const hi = t === topTier ? Math.floor((v20 - base) / 1000) : TIER_RAW_CEIL;
+    if (hi < 1 || hi < lo) continue;
+    for (const r of logSteps(lo, hi, ENDLESS_RAW_STEPS)) {
       const th = base + r * 1000;
       if (th > minV && th <= maxV) set.add(th);
     }
@@ -74,25 +88,33 @@ async function buildBoard(db, field, bots = []) {
     .limit(TOP_N)
     .get();
   if (topSnap.empty && liveBots.length === 0) return { total: 0, top: [], dist: [] };
-  const realEmpty = topSnap.empty;
+  const realTop = topSnap.docs.map((doc) => sanitize(doc, field));
+  // Fewer than TOP_N docs means the snapshot holds every real player: no count queries needed.
+  const allLocal = realTop.length < TOP_N;
+  const realV20 = realTop.length ? realTop[realTop.length - 1].value : Infinity;
   // Real players come first and the sort is stable: on equal value a real player outranks a bot.
-  const top = [...topSnap.docs.map((doc) => sanitize(doc, field)), ...liveBots]
+  const top = [...realTop, ...liveBots]
     .sort((a, b) => b.value - a.value)
     .slice(0, TOP_N)
     .map(({ id, name, country, value }) => ({ id, name, country, value }));
 
   const botsAtOrAbove = (th) => liveBots.filter((b) => b.value >= th).length;
-  const realTotal = realEmpty ? 0 : await countOf(positive());
+  const realLocalAtOrAbove = (th) => realTop.filter((p) => p.value >= th).length;
+  const realTotal = allLocal ? realTop.length : await countOf(positive());
   let total = realTotal + liveBots.length;
   // The total query itself is billed (1 read per 1000 matches) against the budget.
-  let spent = realEmpty ? 0 : Math.ceil(realTotal / 1000) || 1;
-  let minV = Math.min(...liveBots.map((b) => b.value), Infinity);
-  if (!realEmpty) {
+  let spent = allLocal ? 0 : Math.ceil(realTotal / 1000) || 1;
+  const botMin = Math.min(...liveBots.map((b) => b.value));
+  let realMin = Infinity;
+  if (allLocal) {
+    if (realTop.length) realMin = realV20;
+  } else {
     const minSnap = await col.where(field, '>', 0).orderBy(field, 'asc').limit(1).get();
-    minV = Math.min(minV, minSnap.docs[0].data()[field]);
+    realMin = minSnap.docs[0].data()[field];
   }
+  const minV = Math.min(botMin, realMin);
 
-  const thresholds = field === 'stage' ? stageThresholds(minV, top) : endlessThresholds(minV, top);
+  const thresholds = field === 'stage' ? stageThresholds(minV, top, botMin) : endlessThresholds(minV, top);
   // Count cost is ~1 read per 1000 matches and grows as the threshold drops, so go
   // from the top down. A count can never match more than `total` docs, so skip
   // any query whose worst case would cross the budget. The lowest entry
@@ -100,8 +122,9 @@ async function buildBoard(db, field, bots = []) {
   const worstCase = Math.ceil(realTotal / 1000) || 1;
   const dist = [];
   for (const th of thresholds.filter((t) => t > minV).reverse()) {
-    if (realEmpty) {
-      dist.push([th, botsAtOrAbove(th)]);
+    // Everything above the 20th real value is inside the snapshot, so it is counted for free.
+    if (allLocal || th > realV20) {
+      dist.push([th, realLocalAtOrAbove(th) + botsAtOrAbove(th)]);
       continue;
     }
     if (spent + worstCase > DIST_READ_BUDGET) continue;

@@ -33,25 +33,26 @@ function stageTotalAfter(n) {
 
 // [name, country, stages cleared at plateau, puzzle/pinball/pressure levels, endless raw cap as % of a perfect run]
 const BOT_DEFS = [
-  ['하늘별', 'KR', 55, '322', 85], ['NeonRider', 'US', 1, '000', 60], ['Kuroneko', 'JP', 12, '221', 70],
+  ['하늘별', 'KR', 55, '322', 85], ['Starfall', 'US', 1, '000', 60], ['Kuroneko', 'JP', 12, '221', 70],
   ['Lucía', 'MX', 30, '212', 90], ['小夜子', 'TW', 4, '110', 55], ['Tiago_BR', 'BR', 19, '211', 75],
   ['ผักกาด', 'TH', 8, '100', 65], ['PixelFox', 'DE', 40, '332', 80], ['마루야', 'KR', 3, '011', 50],
-  ['Budi_ID', 'ID', 14, '121', 70], ['Elif.k', 'TR', 23, '222', 95], ['Sakura88', 'JP', 2, '010', 60],
+  ['Budi_ID', 'ID', 14, '121', 70], ['Elif.k', 'TR', 23, '222', 95], ['Sakurako', 'JP', 2, '010', 60],
   ['Jules', 'FR', 16, '111', 85], ['Minh Anh', 'VN', 6, '110', 70], ['LunaTic', 'US', 48, '422', 75],
-  ['Raj_07', 'IN', 10, '210', 90], ['Kasia', 'PL', 1, '001', 55], ['도윤이', 'KR', 21, '321', 80],
+  ['Raj_07', 'IN', 9, '210', 90], ['Kasia', 'PL', 1, '001', 55], ['도윤이', 'KR', 21, '321', 80],
   ['ねこまる', 'JP', 5, '100', 65], ['Mateo92', 'ES', 13, '121', 60], ['Cosmo_K', 'CA', 34, '231', 85],
   ['มินท์', 'TH', 3, '110', 75], ['Hanna_W', 'DE', 17, '211', 70], ['Andi', 'ID', 9, '011', 90],
-  ['Zeynep', 'TR', 2, '000', 80], ['小雨酱', 'TW', 26, '212', 65], ['Giulia', 'IT', 7, '111', 60],
+  ['Zeynep', 'TR', 2, '000', 80], ['小雨醬', 'TW', 26, '212', 65], ['Giulia', 'IT', 7, '111', 60],
   ['Jake_AU', 'AU', 15, '221', 95], ['Maple', 'GB', 18, '120', 70], ['Ryu', 'JP', 4, '010', 85],
-  ['Yuna_K', 'KR', 11, '211', 55], ['Nattapon', 'TH', 1, '000', 75], ['Chloé', 'FR', 10, '110', 80],
-  ['Pinbolt', 'BR', 8, '101', 70], ['Marco', 'MX', 6, '100', 60], ['Sofi_PH', 'PH', 12, '112', 90],
+  ['Yoonie', 'KR', 11, '211', 55], ['Nattapon', 'TH', 1, '000', 75], ['Chloé', 'FR', 9, '110', 80],
+  ['Flipzinho', 'BR', 8, '101', 70], ['Marco', 'MX', 6, '100', 60], ['Sofi_PH', 'PH', 12, '112', 90],
   ['Oliver_UK', 'GB', 3, '000', 65], ['Dimas', 'ID', 7, '011', 85], ['Linh', 'VN', 5, '110', 75],
   ['Ana_BR', 'BR', 6, '001', 60],
 ];
 
 const BOTS = BOT_DEFS.map(([name, country, cap, lv, pct], n) => {
   const [p, b, r] = lv.split('').map(Number);
-  const rawCap = Math.round(PUZZLE_COLORS[p] * 3 * CUP_SCORE * (pct / 100));
+  // Every in-game score step is a multiple of 5, so raw scores are too.
+  const rawCap = 5 * Math.round((PUZZLE_COLORS[p] * 3 * CUP_SCORE * (pct / 100)) / 5);
   return {
     n,
     id: crypto.createHash('sha256').update('pinballsort-bot:' + n, 'utf8').digest('hex').slice(0, 12),
@@ -62,7 +63,10 @@ const BOTS = BOT_DEFS.map(([name, country, cap, lv, pct], n) => {
     days: 30 + ((n * 7) % 31), // plateau after 30..60 days
     levels: [p, b, r],
     rawCap,
-    rawStart: Math.round(rawCap * (0.45 + 0.05 * (n % 6))),
+    rawStart: 5 * Math.round((rawCap * (0.45 + 0.05 * (n % 6))) / 5),
+    // Fixed per-bot extra points (5..995, step 5; 199 is prime so n*47 mod 199 never repeats for n<199)
+    // keep stage totals from being exact multiples of the cup score and rule out ties between bots.
+    stageOffset: 5 * (1 + ((n * 47) % 199)),
   };
 });
 
@@ -75,11 +79,11 @@ function grow(start, cap, days, d) {
 }
 
 function stageValue(bot, d) {
-  return stageTotalAfter(grow(bot.stageStart, bot.stageCap, bot.days, d));
+  return stageTotalAfter(grow(bot.stageStart, bot.stageCap, bot.days, d)) + bot.stageOffset;
 }
 
 function endlessValue(bot, d) {
-  const raw = grow(bot.rawStart, bot.rawCap, bot.days, d);
+  const raw = 5 * Math.floor(grow(bot.rawStart, bot.rawCap, bot.days, d) / 5);
   const [p, b, r] = bot.levels;
   return (p + b + r) * 1e13 + raw * 1000 + p * 100 + b * 10 + r;
 }
@@ -90,9 +94,12 @@ function botBoards(now) {
   return { stage: mk(stageValue), endless: mk(endlessValue) };
 }
 
-// Default on; RANKING_BOTS=0 turns the bots off.
-function botsEnabled(env = process.env) {
-  return env.RANKING_BOTS !== '0';
+// Bots switch. Default on. To turn them off without repo admin rights, commit
+// `{"bots": false}` in tools/pinballsort-ranking/config.json. The env var RANKING_BOTS
+// ("0" = off, anything else non-empty = on) overrides the file when it is set.
+function botsEnabled(env = process.env, config = require('./config.json')) {
+  if (env.RANKING_BOTS !== undefined && env.RANKING_BOTS !== '') return env.RANKING_BOTS !== '0';
+  return config.bots !== false;
 }
 
 module.exports = { BOTS, botBoards, botsEnabled, stageValue, endlessValue, stageTotalAfter, daysSinceEpoch };

@@ -44,7 +44,7 @@ test('values are deterministic per date, non-decreasing and plateau', () => {
 test('best bot ~ stage 55; a player at stage 10-15 is inside the top 20', async () => {
   const plateau = botBoards(day(100));
   const best = Math.max(...plateau.stage.map((b) => b.value));
-  assert.equal(best, stageTotalAfter(55));
+  assert.ok(best >= stageTotalAfter(55) && best < stageTotalAfter(55) + 1100);
   for (const n of [10, 12, 15]) {
     const out = await buildRanking(mockDb([real('p', stageTotalAfter(n), 0)]), day(100), plateau);
     assert.ok(out.stage.top.some((t) => t.id === playerId('p')), 'cleared ' + n);
@@ -95,14 +95,87 @@ test('real player outranks a bot on equal value', async () => {
   assert.ok(out.stage.top.slice(0, i).every((t) => t.value > tie));
 });
 
+test('bot scores look organic: raw multiples of 5, unique stage values, no tidy cup multiples', () => {
+  for (const d of [0, 1, 7, 33, 100]) {
+    const { stage, endless } = botBoards(day(d));
+    assert.equal(new Set(stage.map((b) => b.value)).size, 40);
+    for (const b of endless) assert.equal((Math.floor((b.value % 1e13) / 1000)) % 5, 0);
+    for (const b of stage) assert.equal(b.value % 5, 0);
+  }
+  assert.ok(BOTS.every((b) => b.stageOffset > 0 && b.stageOffset < 1100 && b.stageOffset % 5 === 0));
+});
+
 test('bots off: switch honored and output equals real-only', async () => {
-  assert.equal(botsEnabled({}), true);
-  assert.equal(botsEnabled({ RANKING_BOTS: '1' }), true);
-  assert.equal(botsEnabled({ RANKING_BOTS: '0' }), false);
+  assert.equal(botsEnabled({}, { bots: true }), true);
+  assert.equal(botsEnabled({ RANKING_BOTS: '1' }, { bots: false }), true);
+  assert.equal(botsEnabled({ RANKING_BOTS: '0' }, { bots: true }), false);
+  assert.equal(botsEnabled({}, { bots: false }), false);
+  assert.equal(botsEnabled({ RANKING_BOTS: '' }, { bots: false }), false);
+  assert.equal(botsEnabled({}), require('./config.json').bots !== false);
   const docs = [real('a', 7, 0)];
   const out = await buildRanking(mockDb(docs), day(0), null);
   assert.equal(out.stage.total, 1);
   assert.deepEqual(out.endless, { total: 0, top: [], dist: [] });
+});
+
+test('bots add no Firestore reads (3 real players)', async () => {
+  const docs = [real('a', 5000, 4e13 + 3000 * 1000), real('b', 900, 1e13 + 800 * 1000), real('c', 40, 500 * 1000)];
+  const dbWith = mockDb(docs), dbWithout = mockDb(docs);
+  await buildRanking(dbWith, day(0), botBoards(day(0)));
+  await buildRanking(dbWithout, day(0), null);
+  console.log('reads with bots', dbWith.stats.reads, 'counts', dbWith.stats.counts, '| without', dbWithout.stats.reads, dbWithout.stats.counts);
+  assert.equal(dbWith.stats.counts, 0);
+  assert.equal(dbWith.stats.reads, dbWithout.stats.reads);
+  assert.equal(dbWith.stats.reads, 6); // 3 real docs per board, nothing else
+});
+
+test('bots add no count queries with a full top-20 of real players', async () => {
+  const docs = [];
+  for (let i = 1; i <= 60; i++) docs.push(real('r' + i, i * 3000, (i % 3) * 1e13 + i * 1000 * 100, 1 + (i % 28)));
+  const dbWith = mockDb(docs), dbWithout = mockDb(docs);
+  await buildRanking(dbWith, day(0), botBoards(day(0)));
+  await buildRanking(dbWithout, day(0), null);
+  assert.ok(dbWith.stats.counts <= dbWithout.stats.counts + 4, `${dbWith.stats.counts} vs ${dbWithout.stats.counts}`);
+  assert.ok(dbWith.stats.reads <= 2 * 521);
+});
+
+// Client RankBoard.TopPercent (RankFeed.cs:19-26)
+function topPercent(board, value) {
+  if (board.total <= 0) return 0;
+  let count = board.total;
+  for (const [th, c] of board.dist) if (th <= value) { count = c; break; }
+  return Math.max(1, Math.min(100, Math.ceil((Math.min(count, board.total) * 100) / board.total)));
+}
+
+async function percentErrors(field, values, d) {
+  const docs = values.map((v, i) => real('x' + i, field === 'stage' ? v : 0, field === 'endless' ? v : 0, 1 + (i % 28)));
+  const bots = botBoards(day(d));
+  const out = await buildRanking(mockDb(docs), day(d), bots);
+  const all = [...values, ...bots[field].map((b) => b.value)];
+  const v20 = out[field].top[19].value; // players inside the top 20 are shown by rank, not by percent
+  let worst = 0;
+  for (const v of values.filter((x) => x < v20)) {
+    const truth = Math.max(1, Math.ceil((all.filter((x) => x >= v).length * 100) / all.length));
+    worst = Math.max(worst, Math.abs(topPercent(out[field], v) - truth));
+  }
+  return worst;
+}
+
+test('TopPercent stays within a few points for low-tier / low-stage real players', async () => {
+  const lin = (n, a, b) => Array.from({ length: n }, (_, i) => Math.round(a + ((b - a) * i) / (n - 1)));
+  const report = {};
+  for (const d of [0, 20, 100]) {
+    // stage: 25 players below every bot, and 10 beginners with 1..10 cleared stages
+    report['stage25@' + d] = await percentErrors('stage', lin(25, 120, 8500).map((v) => v - (v % 5) + 5), d);
+    report['stage10@' + d] = await percentErrors('stage', Array.from({ length: 10 }, (_, i) => stageTotalAfter(i + 1) + 5), d);
+    // endless: Newbie·Newbie·Newbie (tier 0) players, mixed raw, some beating every tier-0 bot
+    report['endlessN@' + d] = await percentErrors('endless', lin(10, 500, 9000).map((r) => r * 1000), d);
+    report['endlessLow@' + d] = await percentErrors('endless', lin(25, 200, 4000).map((r) => r * 1000 + 11), d);
+    // endless: mid-tier players
+    report['endlessMid@' + d] = await percentErrors('endless', lin(10, 1500, 9000).map((r) => 2e13 + r * 1000 + 111), d);
+  }
+  console.log('TopPercent max abs error (points):', JSON.stringify(report));
+  for (const [k, w] of Object.entries(report)) assert.ok(w <= 6, `${k}: ${w}`);
 });
 
 test('feed changes only daily: hourly runs identical, next day differs', async () => {

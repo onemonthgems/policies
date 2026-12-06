@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
 const { mockDb } = require('./mockdb');
@@ -43,7 +43,7 @@ test('shape, ordering, ids, thresholds', async () => {
       assert.equal(t.value, sorted[i].data[field]);
       assert.ok(t.name.length <= 40 && t.name === t.name.trim());
     });
-    assert.ok(b.dist.length >= 2 && b.dist.length <= 30);
+    assert.ok(b.dist.length >= 2 && b.dist.length <= 450); // endless samples raw steps in every tier
     for (let i = 0; i < b.dist.length; i++) {
       const [th, c] = b.dist[i];
       assert.equal(c, docs.filter((d) => d.data[field] >= th).length);
@@ -67,7 +67,7 @@ test('read cost stays bounded at 100k players', async () => {
 
 test('names are trimmed by code point; dist consistent with total', async () => {
   const docs = makeDocs(50);
-  docs[1].data.name = '??'.repeat(45);
+  docs[1].data.name = '\u{1F600}'.repeat(45);
   docs[1].data.stage = 99999;
   const out = await buildRanking(mockDb(docs));
   const n = out.stage.top[0].name;
