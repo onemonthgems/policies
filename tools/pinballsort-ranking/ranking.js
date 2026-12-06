@@ -75,10 +75,19 @@ function sanitize(doc, field) {
 }
 
 // `bots`: optional [{id,name,country,value}] ranked together with the real players.
-async function buildBoard(db, field, bots = []) {
-  const col = db.collection('rank_players');
+// `opts.country`: restrict real players to one country (caller passes only that country's bots).
+// `opts.distBudget`: per-board read budget for count queries (default DIST_READ_BUDGET).
+// `opts.meter`: {reads} accumulator, billed like Firestore (>=1 read per query, 1 per 1000 counted).
+async function buildBoard(db, field, bots = [], opts = {}) {
+  const { country = null, distBudget = DIST_READ_BUDGET, meter = { reads: 0 } } = opts;
+  const all = db.collection('rank_players');
+  const col = country ? all.where('country', '==', country) : all;
   const positive = () => col.where(field, '>', 0);
-  const countOf = async (q) => (await q.count().get()).data().count;
+  const countOf = async (q) => {
+    const n = (await q.count().get()).data().count;
+    meter.reads += Math.ceil(n / 1000) || 1;
+    return n;
+  };
   const liveBots = bots.filter((b) => b.value > 0);
 
   const topSnap = await col
@@ -87,6 +96,7 @@ async function buildBoard(db, field, bots = []) {
     .orderBy('updatedAt', 'asc')
     .limit(TOP_N)
     .get();
+  meter.reads += Math.max(1, topSnap.docs.length);
   if (topSnap.empty && liveBots.length === 0) return { total: 0, top: [], dist: [] };
   const realTop = topSnap.docs.map((doc) => sanitize(doc, field));
   // Fewer than TOP_N docs means the snapshot holds every real player: no count queries needed.
@@ -100,8 +110,7 @@ async function buildBoard(db, field, bots = []) {
 
   const botsAtOrAbove = (th) => liveBots.filter((b) => b.value >= th).length;
   const realLocalAtOrAbove = (th) => realTop.filter((p) => p.value >= th).length;
-  const realTotal = allLocal ? realTop.length : await countOf(positive());
-  let total = realTotal + liveBots.length;
+  const realTotal = allLocal ? realTop.length : await countOf(positive());  let total = realTotal + liveBots.length;
   // The total query itself is billed (1 read per 1000 matches) against the budget.
   let spent = allLocal ? 0 : Math.ceil(realTotal / 1000) || 1;
   const botMin = Math.min(...liveBots.map((b) => b.value));
@@ -109,7 +118,10 @@ async function buildBoard(db, field, bots = []) {
   if (allLocal) {
     if (realTop.length) realMin = realV20;
   } else {
-    const minSnap = await col.where(field, '>', 0).orderBy(field, 'asc').limit(1).get();
+    // Country queries use the exact reverse of the (country, field DESC, updatedAt ASC) index.
+    const minQ = col.where(field, '>', 0).orderBy(field, 'asc');
+    const minSnap = await (country ? minQ.orderBy('updatedAt', 'desc') : minQ).limit(1).get();
+    meter.reads += 1;
     realMin = minSnap.docs[0].data()[field];
   }
   const minV = Math.min(botMin, realMin);
@@ -127,7 +139,7 @@ async function buildBoard(db, field, bots = []) {
       dist.push([th, realLocalAtOrAbove(th) + botsAtOrAbove(th)]);
       continue;
     }
-    if (spent + worstCase > DIST_READ_BUDGET) continue;
+    if (spent + worstCase > distBudget) continue;
     const c = await countOf(col.where(field, '>=', th));
     spent += Math.ceil(c / 1000) || 1;
     dist.push([th, c + botsAtOrAbove(th)]);
@@ -149,10 +161,20 @@ async function buildRanking(db, now = new Date(), bots = null) {
   return { v: 1, updatedAt: now.toISOString(), stage, endless };
 }
 
+// One country's file content, or null when it has no real players and no bots on either board.
+async function buildCountryRanking(db, country, now, bots, opts = {}) {
+  const mine = (list) => list.filter((b) => b.country === country);
+  const o = { ...opts, country };
+  const stage = await buildBoard(db, 'stage', mine(bots.stage), o);
+  const endless = await buildBoard(db, 'endless', mine(bots.endless), o);
+  if (stage.total === 0 && endless.total === 0) return null;
+  return { v: 1, updatedAt: now.toISOString(), country, stage, endless };
+}
+
 // Compare published content ignoring updatedAt.
 function sameContent(a, b) {
   const strip = (x) => JSON.stringify({ ...x, updatedAt: null });
   return strip(a) === strip(b);
 }
 
-module.exports = { buildRanking, buildBoard, sameContent, playerId, logSteps, endlessThresholds, stageThresholds };
+module.exports = { buildRanking, buildBoard, buildCountryRanking, sameContent, playerId, logSteps, endlessThresholds, stageThresholds };
