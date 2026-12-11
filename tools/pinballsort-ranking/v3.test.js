@@ -179,6 +179,20 @@ test('default hourly budget: several changed small countries are all written, no
   assert.deepEqual(r.skipped, []);
 });
 
+test('empty v3 folder next to existing v2 files: an hourly run without changes creates the v3 country files', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'v3f-'));
+  const dir = path.join(root, 'v2'), dir3 = path.join(root, 'v3');
+  const docs = [player('kr', 12, { endlessScore: score(4807757500, 4, 4, 4), updatedAt: OLD }), player('jp', 11, { country: 'JP', updatedAt: OLD })];
+  await runCountryPass(mockDb(docs), { dir, now: NOW, bots, daily: true });
+  assert.ok(fs.existsSync(path.join(dir, 'KR.json')) && !fs.existsSync(dir3));
+  const r = await runCountryPass(mockDb(docs), { dir, dir3, now: NOW, bots, daily: false, budget: 100000 });
+  assert.deepEqual(r.skipped, []);
+  const expected = new Set(['KR', 'JP', ...bots.level.map((b) => b.country), ...bots.endlessScore.map((b) => b.country)]);
+  assert.deepEqual(fs.readdirSync(dir3).map((f) => f.slice(0, 2)).sort(), [...expected].sort());
+  const kr = JSON.parse(fs.readFileSync(path.join(dir3, 'KR.json'), 'utf8'));
+  assert.equal(kr.endless.top[0].id, playerId('kr'));
+});
+
 test('a v3 country file removed with its country is reported in removed', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'v3e-'));
   const dir = path.join(root, 'v2'), dir3 = path.join(root, 'v3');

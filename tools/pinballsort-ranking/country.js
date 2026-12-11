@@ -87,7 +87,8 @@ async function runCountryPass(db, opts) {
   const changedLimit = opts.changedLimit ?? (daily ? DAILY_CHANGED_LIMIT : CHANGED_LIMIT);
   const budget = opts.budget ?? (daily ? DAILY_BUDGET : RUN_BUDGET);
   const startedAt = clock();
-  const files = [...new Set([...listFiles(dir), ...(dir3 ? listFiles(dir3) : [])])];
+  const files3 = dir3 ? listFiles(dir3) : [];
+  const files = [...new Set([...listFiles(dir), ...files3])];
   const state = readJson(path.join(dir, PENDING)) ?? {};
   const pending = state.pending ?? [];
   let changed;
@@ -97,7 +98,8 @@ async function runCountryPass(db, opts) {
   const { counts } = changed;
 
   const todo = new Set([...pending, ...counts.keys()]);
-  if (daily || files.length === 0) {
+  // A new v3 folder starts from every known country, even when v2 files already exist.
+  if (daily || files.length === 0 || (dir3 && files3.length === 0)) {
     for (const c of files) todo.add(c);
     for (const b of [...bots.level, ...bots.endless, ...(dir3 ? bots.endlessScore || [] : [])]) todo.add(b.country);
   }
