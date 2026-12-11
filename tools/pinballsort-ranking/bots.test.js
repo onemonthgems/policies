@@ -72,13 +72,13 @@ test('v3 endless bots: contract encoding (score digits, level digits, bounds) an
       if (i) assert.ok(endlessScore[i - 1].value >= b.value);
     });
   }
-  // Levels 2/1/0 at the plateau: PUZZLE[2] * PINBALL[1] * PRESSURE[0] from the contract table.
+  // Levels 2/1/0 at the plateau: PUZZLE[2] + PINBALL[1] + PRESSURE[0] from the contract table (the three are added).
   const bot = BOTS.find((b) => b.levels.join('') === '210');
   const exact = { ...bot, rawCap: 1000, rawStart: 1000 };
-  assert.equal(Math.ceil(1000 * 0.15 * 0.1725 * 0.198375) * 100000, Math.floor(endlessScoreValue({ ...exact, levels: [0, 0, 0] }, 400) / 100000) * 100000);
+  assert.equal(521 * 100000, Math.floor(endlessScoreValue({ ...exact, levels: [0, 0, 0] }, 400) / 100000) * 100000, '1000 x (0.15 + 0.1725 + 0.198375) = 520.875 -> 521');
   const d = 400;
   const raw = Math.floor((bot.rawCap) / 5) * 5;
-  const expected = Math.ceil(raw * 0.865536 * 0.365607 * 0.198375) * 100000 + 210;
+  const expected = Math.ceil(raw * (0.865536 + 0.365607 + 0.198375)) * 100000 + 210;
   assert.equal(endlessScoreValue(bot, d), expected);
 });
 

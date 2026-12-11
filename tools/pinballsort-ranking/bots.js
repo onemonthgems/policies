@@ -149,11 +149,11 @@ function endlessValue(bot, d) {
   return (p + b + r) * 1e13 + rawScore(bot, d) * 1000 + p * 100 + b * 10 + r;
 }
 
-// v3 ranking value (contract: min(points * 100, 9e12) * 1000 + p*100 + b*10 + r, points = ceil(raw * mult)).
+// v3 ranking value (contract: min(points * 100, 9e12) * 1000 + p*100 + b*10 + r, points = ceil(raw * (puzzle + pinball + pressure multipliers))).
 // The relative epsilon keeps a float-noisy exact integer product from being bumped to the next point.
 function endlessScoreValue(bot, d) {
   const [p, b, r] = bot.levels;
-  const scaled = rawScore(bot, d) * PUZZLE_MULT[p] * PINBALL_MULT[b] * PRESSURE_MULT[r];
+  const scaled = rawScore(bot, d) * (PUZZLE_MULT[p] + PINBALL_MULT[b] + PRESSURE_MULT[r]);
   return Math.min(Math.ceil(scaled * (1 - 1e-12)) * 100, MAX_SCALED_CENTI) * 1000 + p * 100 + b * 10 + r;
 }
 
