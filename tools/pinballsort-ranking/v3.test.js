@@ -48,10 +48,11 @@ test('v3 world file: v=3, up to 100 per board, stage values are levels', async (
 });
 
 test('v3 endless: ranked by endlessScore; a higher tier with a lower score ranks below', async () => {
-  const tiered = player('tier4', 10, { endless: enc(2, 1, 1, 100), endlessScore: score(500, 2, 1, 1) });
-  const strong = player('lowTier', 10, { endless: enc(0, 0, 0, 9000), endlessScore: score(90000, 0, 0, 0) });
+  const tiered = player('tier4', 10, { endless: enc(2, 1, 1, 100), endlessPoints: score(500, 2, 1, 1) });
+  const strong = player('lowTier', 10, { endless: enc(0, 0, 0, 9000), endlessPoints: score(90000, 0, 0, 0) });
   const oldApp = player('oldApp', 10, { endless: enc(4, 4, 4, 15000) });
-  const w = await buildWorld(mockDb([tiered, strong, oldApp]), NOW, null);
+  const productApp = player('app1018', 10, { endless: enc(4, 4, 4, 12575), endlessScore: score(4807757500, 4, 4, 4) }); // 1.0.18 product-multiplier field
+  const w = await buildWorld(mockDb([tiered, strong, oldApp, productApp]), NOW, null);
   assert.deepEqual(w.v3.endless.top.map((t) => t.id), ['lowTier', 'tier4'].map(playerId));
   assert.deepEqual(w.v3.endless.top.map((t) => t.value), [score(90000, 0, 0, 0), score(500, 2, 1, 1)]);
   assert.equal(w.v3.endless.total, 2);
@@ -59,7 +60,7 @@ test('v3 endless: ranked by endlessScore; a higher tier with a lower score ranks
 });
 
 test('v3 endless dist: plain score range thresholds, monotone, last entry is the total', async () => {
-  const docs = Array.from({ length: 300 }, (_, i) => player('e' + i, 10, { endlessScore: score(100 + i * i * 37, i % 5, 0, 1) }));
+  const docs = Array.from({ length: 300 }, (_, i) => player('e' + i, 10, { endlessPoints: score(100 + i * i * 37, i % 5, 0, 1) }));
   const w = await buildWorld(mockDb(docs), NOW, bots);
   const { dist, total, top } = w.v3.endless;
   assert.equal(top.length, 100);
@@ -84,7 +85,7 @@ test('a v3 failure is returned, not thrown, and leaves v1 and v2 intact', async 
   const db = {
     collection: (n) => {
       const c = inner.collection(n);
-      return { ...c, where: (f, ...a) => { if (f === 'endlessScore') throw new Error('boom3'); return c.where(f, ...a); } };
+      return { ...c, where: (f, ...a) => { if (f === 'endlessPoints') throw new Error('boom3'); return c.where(f, ...a); } };
     },
   };
   const w = await buildWorld(db, NOW, bots);
@@ -97,7 +98,7 @@ test('country pass writes v2 and v3 files; v3 lists up to 100 and only level >= 
   const docs = Array.from({ length: 130 }, (_, i) => ({
     ...player('k' + i, i < 120 ? 10 + (i % 40) : 3, { stage: 100 + i, updatedAt: new Date(NOW.getTime() - 60e3) }),
   }));
-  docs.forEach((d, i) => { if (i % 2) d.data.endlessScore = score(100 + i, 1, 1, 1); });
+  docs.forEach((d, i) => { if (i % 2) d.data.endlessPoints = score(100 + i, 1, 1, 1); });
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'v3c-'));
   const dir = path.join(root, 'v2'), dir3 = path.join(root, 'v3');
   const r = await runCountryPass(mockDb(docs), { dir, dir3, now: NOW, bots: { stage: [], level: [], endless: [], endlessScore: [] }, daily: false, budget: 1000 });
@@ -167,7 +168,7 @@ test('admin delete script: dry run by default lists level-less and level < 10 do
 test('default hourly budget: several changed small countries are all written, none deferred', async () => {
   const ccs = ['BR', 'DE', 'FR', 'JP', 'KR', 'US'];
   const docs = ccs.flatMap((cc) =>
-    Array.from({ length: 5 }, (_, i) => player(cc + i, 10 + i, { country: cc, endlessScore: score(100 + i, 0, 0, 0), updatedAt: new Date(NOW.getTime() - 60e3) })),
+    Array.from({ length: 5 }, (_, i) => player(cc + i, 10 + i, { country: cc, endlessPoints: score(100 + i, 0, 0, 0), updatedAt: new Date(NOW.getTime() - 60e3) })),
   );
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'v3d-'));
   const opts = { dir: path.join(root, 'v2'), dir3: path.join(root, 'v3'), now: NOW, bots: { stage: [], level: [], endless: [], endlessScore: [] }, daily: false };
@@ -182,7 +183,7 @@ test('default hourly budget: several changed small countries are all written, no
 test('empty v3 folder next to existing v2 files: an hourly run without changes creates the v3 country files', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'v3f-'));
   const dir = path.join(root, 'v2'), dir3 = path.join(root, 'v3');
-  const docs = [player('kr', 12, { endlessScore: score(4807757500, 4, 4, 4), updatedAt: OLD }), player('jp', 11, { country: 'JP', updatedAt: OLD })];
+  const docs = [player('kr', 12, { endlessPoints: score(4807757500, 4, 4, 4), updatedAt: OLD }), player('jp', 11, { country: 'JP', updatedAt: OLD })];
   await runCountryPass(mockDb(docs), { dir, now: NOW, bots, daily: true });
   assert.ok(fs.existsSync(path.join(dir, 'KR.json')) && !fs.existsSync(dir3));
   const r = await runCountryPass(mockDb(docs), { dir, dir3, now: NOW, bots, daily: false, budget: 100000 });

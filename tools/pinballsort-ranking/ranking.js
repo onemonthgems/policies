@@ -72,7 +72,7 @@ function endlessThresholds(minV, top) {
   return [...set].sort((a, b) => a - b);
 }
 
-// endlessScore is a plain number (score * 1000 + level digits): log-spaced steps in score units from the lowest
+// endlessPoints is a plain number (score * 1000 + level digits): log-spaced steps in score units from the lowest
 // value up to the last listed place; every listed value is added as an exact threshold by boardView.
 function scoreThresholds(minV, top) {
   const lo = Math.max(1, Math.floor(minV / 1000));
@@ -91,7 +91,8 @@ const KINDS = {
   stage: { field: 'stage', thresholds: stageThresholds },
   level: { field: 'level', min: MIN_LEVEL, score: 'stage', at: 'levelAt', thresholds: stageThresholds },
   endless: { field: 'endless', thresholds: endlessThresholds },
-  endlessScore: { field: 'endlessScore', thresholds: scoreThresholds },
+  // endlessPoints: sum-multiplier scores (1.0.19+); the endlessScore field of 1.0.18 used the product multiplier and is ignored.
+  endlessScore: { field: 'endlessPoints', thresholds: scoreThresholds },
 };
 
 function sanitize(doc, kind) {

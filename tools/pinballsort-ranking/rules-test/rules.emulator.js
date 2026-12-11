@@ -175,6 +175,26 @@ test('endlessScore: never lowers and cannot be removed once present', async () =
   await assertSucceeds(upd({ endlessScore: ES + 1000 }));
 });
 
+test('endlessPoints: same range checks, never lowers, cannot be removed once present', async () => {
+  await assertSucceeds(setDoc(ref(), base({ endlessPoints: ES })));
+  for (const endlessPoints of [-1, 5, 9000000000001000, 9000000000000445, 1.5, '12']) {
+    await env.clearFirestore();
+    await assertFails(setDoc(ref(), base({ endlessPoints })));
+  }
+  await env.clearFirestore();
+  await seed({ endlessPoints: ES });
+  await assertFails(upd({ endlessPoints: ES - 1000 }));
+  await assertFails(setDoc(ref(), base({ stage: 150 })));
+  await seed({ endlessPoints: ES });
+  await assertSucceeds(upd({ endlessPoints: ES + 1000 }));
+});
+
+test('a 1.0.18 doc with a large product-multiplier endlessScore accepts a smaller endlessPoints from 1.0.19', async () => {
+  const product = 4807757500 * 1000 + 444;
+  await seed({ endlessScore: product });
+  await assertSucceeds(upd({ endlessScore: product, endlessPoints: 59374100 * 1000 + 444 }));
+});
+
 test('payload without level/levelAt (1.0.14 client at level 0) is accepted on create and on update of a doc without level', async () => {
   await assertSucceeds(setDoc(ref(), base()));
   await env.clearFirestore();
