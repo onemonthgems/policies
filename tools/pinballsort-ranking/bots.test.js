@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { mockDb } = require('./mockdb');
 const { buildRanking, sameContent, playerId } = require('./ranking');
-const { BOTS, botBoards, botsEnabled, stageValue, endlessValue, stageTotalAfter } = require('./bots');
+const { BOTS, LEGACY_COUNT, botBoards, botsEnabled, stageValue, endlessValue, endlessScoreValue, levelValue, stageTotalAfter } = require('./bots');
 
 const day = (n) => new Date(Date.UTC(2026, 11, 6 + n, 13, 0, 0));
 const real = (id, stage, endless, d = 1) => ({
@@ -11,9 +11,10 @@ const real = (id, stage, endless, d = 1) => ({
 });
 
 test('bot identities are stable, distinct and well-formed', () => {
-  assert.equal(BOTS.length, 40);
-  assert.equal(new Set(BOTS.map((b) => b.id)).size, 40);
-  assert.equal(new Set(BOTS.map((b) => b.name)).size, 40);
+  assert.equal(BOTS.length, 100);
+  assert.equal(LEGACY_COUNT, 40);
+  assert.equal(new Set(BOTS.map((b) => b.id)).size, 100);
+  assert.equal(new Set(BOTS.map((b) => b.name)).size, 100);
   BOTS.forEach((b, n) => {
     assert.match(b.id, /^[0-9a-f]{12}$/);
     assert.match(b.country, /^[A-Z]{2}$/);
@@ -28,17 +29,57 @@ test('bot identities are stable, distinct and well-formed', () => {
 test('values are deterministic per date, non-decreasing and plateau', () => {
   assert.deepEqual(botBoards(day(5)), botBoards(new Date(day(5).getTime() + 3 * 3600e3)));
   for (const bot of BOTS) {
-    let ps = 0, pe = 0;
+    let pl = 0, pc = 0, ps = 0, pe = 0;
     for (let d = 0; d <= 70; d++) {
+      const l = levelValue(bot, d), c = endlessScoreValue(bot, d);
+      assert.ok(l >= pl && c >= pc && l >= 10 && c > 0);
+      pl = l; pc = c;
+      if (bot.n >= LEGACY_COUNT) continue;
       const s = stageValue(bot, d), e = endlessValue(bot, d);
       assert.ok(s >= ps && e >= pe && s > 0 && e > 0);
       ps = s; pe = e;
     }
+    assert.equal(levelValue(bot, 60), levelValue(bot, 400));
+    assert.equal(endlessScoreValue(bot, 60), endlessScoreValue(bot, 400));
+    if (bot.n >= LEGACY_COUNT) continue;
     assert.equal(stageValue(bot, 60), stageValue(bot, 400));
     assert.equal(endlessValue(bot, 60), endlessValue(bot, 400));
   }
   assert.deepEqual(botBoards(day(-10)), botBoards(day(0)));
   assert.notDeepEqual(botBoards(day(0)), botBoards(day(1)));
+});
+
+test('100 bots on the level boards: every level >= 10 at all dates, the 100th exactly 10, listed in stage order', () => {
+  for (const d of [0, 1, 7, 20, 45, 100, 400]) {
+    const { level } = botBoards(day(d));
+    assert.equal(level.length, 100);
+    assert.equal(new Set(level.map((b) => b.id)).size, 100);
+    assert.ok(level.every((b) => Number.isInteger(b.value) && b.value >= 10), 'min level at day ' + d);
+    assert.equal(level[99].value, 10);
+    for (let i = 1; i < 100; i++) assert.ok(level[i - 1].value >= level[i].value, `non-increasing at ${i}, day ${d}`);
+  }
+  assert.deepEqual(botBoards(day(5)).level, botBoards(new Date(day(5).getTime() + 3600e3)).level);
+});
+
+test('v3 endless bots: contract encoding (score digits, level digits, bounds) and max < 2^53', () => {
+  for (const d of [0, 30, 100]) {
+    const { endlessScore } = botBoards(day(d));
+    assert.equal(endlessScore.length, 100);
+    endlessScore.forEach((b, i) => {
+      assert.ok(Number.isSafeInteger(b.value) && b.value > 0 && b.value <= 9000000000000444);
+      assert.ok([Math.floor(b.value / 100) % 10, Math.floor(b.value / 10) % 10, b.value % 10].every((x) => x <= 4));
+      assert.equal(Math.floor(b.value / 1000) % 100, 0, 'whole points: centi part is a multiple of 100');
+      if (i) assert.ok(endlessScore[i - 1].value >= b.value);
+    });
+  }
+  // Levels 2/1/0 at the plateau: PUZZLE[2] * PINBALL[1] * PRESSURE[0] from the contract table.
+  const bot = BOTS.find((b) => b.levels.join('') === '210');
+  const exact = { ...bot, rawCap: 1000, rawStart: 1000 };
+  assert.equal(Math.ceil(1000 * 0.15 * 0.1725 * 0.198375) * 100000, Math.floor(endlessScoreValue({ ...exact, levels: [0, 0, 0] }, 400) / 100000) * 100000);
+  const d = 400;
+  const raw = Math.floor((bot.rawCap) / 5) * 5;
+  const expected = Math.ceil(raw * 0.865536 * 0.365607 * 0.198375) * 100000 + 210;
+  assert.equal(endlessScoreValue(bot, d), expected);
 });
 
 test('best bot ~ stage 55; a player at stage 10-15 is inside the top 20', async () => {

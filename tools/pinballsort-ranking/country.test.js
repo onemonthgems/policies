@@ -19,7 +19,7 @@ const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cty-')), 'cou
 const read = (dir, cc) => JSON.parse(fs.readFileSync(path.join(dir, cc + '.json'), 'utf8'));
 const has = (dir, cc) => fs.existsSync(path.join(dir, cc + '.json'));
 
-function player(i, country, updatedAt = OLD, stage = 100 + i * 13, endless = enc(1, 1, 1, 100 + i * 7), level = stage > 0 ? 1 + Math.floor(stage / 13) : 0) {
+function player(i, country, updatedAt = OLD, stage = 100 + i * 13, endless = enc(1, 1, 1, 100 + i * 7), level = stage > 0 ? 10 + Math.floor(stage / 13) : 0) {
   const data = { name: 'P' + i, country, stage, endless, v: 1, updatedAt };
   if (level > 0) {
     data.level = level;
@@ -261,7 +261,7 @@ test('dist has a threshold at every top value, so small boards give fine TopPerc
   const dir = tmp();
   await runCountryPass(mockDb([]), { dir, now: NOW, bots: { stage: [], level: bots.level.filter((x) => x.country === 'KR'), endless: [] }, daily: false });
   const stage = read(dir, 'KR').stage;
-  assert.equal(stage.total, 4);
+  assert.equal(stage.total, bots.level.filter((x) => x.country === 'KR').length);
   assert.deepEqual(stage.dist.map(([t]) => t), [...stage.top.map((e) => e.value)].sort((a, b) => b - a).filter((v, i, a) => a.indexOf(v) === i));
   assert.ok(topPercent(stage, stage.top[1].value) <= 50, 'player at #2 sees <= 50%');
   assert.ok(stage.dist.every(([, c], i, a) => i === 0 || c >= a[i - 1][1]));

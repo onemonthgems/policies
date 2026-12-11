@@ -144,6 +144,37 @@ test('a 1.0.13 full overwrite (no level fields) of a 1.0.14 doc is rejected: lev
   await assertFails(setDoc(ref(), base({ stage: 150 })));
 });
 
+const ES = 123456 * 1000 + 234; // levels 2/3/4
+
+test('endlessScore: optional on create and update, valid range and digits', async () => {
+  await assertSucceeds(setDoc(ref(), base({ endlessScore: ES })));
+  for (const endlessScore of [0, 444, 9000000000000444]) {
+    await env.clearFirestore();
+    await assertSucceeds(setDoc(ref(), base({ endlessScore })));
+  }
+  await env.clearFirestore();
+  await seed();
+  await assertSucceeds(upd({ endlessScore: ES }));
+});
+
+test('endlessScore: bad type, bounds and level digits are rejected', async () => {
+  for (const endlessScore of [-1, 5, 50, 500, 9000000000001000, 9000000000000445, 9000000000005444, 1.5, '12', null]) {
+    await env.clearFirestore();
+    await assertFails(setDoc(ref(), base({ endlessScore })));
+  }
+});
+
+test('endlessScore: never lowers and cannot be removed once present', async () => {
+  await seed({ endlessScore: ES });
+  await assertFails(upd({ endlessScore: ES - 1000 }));
+  await assertFails(setDoc(ref(), base({ stage: 150 })));
+  await assertSucceeds(upd({ stage: 150 }));
+  await seed({ endlessScore: ES });
+  await assertSucceeds(upd({ endlessScore: ES }));
+  await seed({ endlessScore: ES });
+  await assertSucceeds(upd({ endlessScore: ES + 1000 }));
+});
+
 test('payload without level/levelAt (1.0.14 client at level 0) is accepted on create and on update of a doc without level', async () => {
   await assertSucceeds(setDoc(ref(), base()));
   await env.clearFirestore();

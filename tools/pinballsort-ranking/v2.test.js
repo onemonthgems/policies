@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { mockDb } = require('./mockdb');
 const { buildWorld, buildRanking, buildCountryRanking, v1Enabled, playerId } = require('./ranking');
-const { botBoards, BOTS, levelValue, stageValue, stageTotalAfter, daysSinceEpoch } = require('./bots');
+const { botBoards, BOTS, levelValue, stageTotalAfter, daysSinceEpoch } = require('./bots');
 const { dropLegacyDir } = require('./country');
 const { dataset, enc, OLD } = require('./testdata');
 
@@ -19,7 +19,7 @@ const doc = (id, level, stage, levelAt, extra = {}) => ({
 });
 
 test('v1 world file is byte-identical to the pre-v2 output', async () => {
-  const golden = fs.readFileSync(path.join(__dirname, 'fixtures', 'v1-world-golden.json'), 'utf8');
+  const golden = fs.readFileSync(path.join(__dirname, 'fixtures', 'v1-world-golden.json'), 'utf8').replace(/\r\n/g, '\n');
   const world = await buildWorld(mockDb(dataset(3000)), NOW, bots);
   assert.equal(JSON.stringify(world.v1) + '\n', golden);
   assert.equal(JSON.stringify(await buildRanking(mockDb(dataset(3000)), NOW, bots)) + '\n', golden);
@@ -69,13 +69,14 @@ test('bot levels: consistent with the score model, inside the 81-stage table, de
     const now = new Date(Date.UTC(2026, 11, 6) + day * 86400000);
     const b = botBoards(now);
     assert.equal(b.level.length, BOTS.length);
-    b.level.forEach((l, i) => {
-      assert.ok(Number.isInteger(l.value) && l.value >= 1 && l.value <= 81);
-      assert.equal(l.score, b.stage[i].value);
-      assert.equal(stageTotalAfter(l.value) + BOTS[i].stageOffset, l.score);
+    const yesterday = new Map(botBoards(new Date(now.getTime() - 86400000)).level.map((l) => [l.id, l.value]));
+    b.level.forEach((l) => {
+      const bot = BOTS.find((x) => x.id === l.id);
+      assert.ok(Number.isInteger(l.value) && l.value >= 10 && l.value <= 81);
+      assert.equal(stageTotalAfter(l.value) + bot.stageOffset, l.score);
       assert.ok(l.at >= Date.UTC(2026, 11, 6) && l.at <= now.getTime() && l.at % 86400000 === 0);
-      assert.equal(levelValue(BOTS[i], daysSinceEpoch(new Date(l.at))), l.value, 'levelAt is the day that level was reached');
-      if (day > 0) assert.ok(l.value >= botBoards(new Date(now.getTime() - 86400000)).level[i].value);
+      assert.equal(levelValue(bot, daysSinceEpoch(new Date(l.at))), l.value, 'levelAt is the day that level was reached');
+      if (day > 0) assert.ok(l.value >= yesterday.get(l.id));
     });
   }
   assert.deepEqual(botBoards(NOW).level, botBoards(NOW).level);
@@ -84,7 +85,7 @@ test('bot levels: consistent with the score model, inside the 81-stage table, de
 test('bots join the v2 boards in their country; zero-real-player samples', async () => {
   const w = await buildWorld(mockDb([]), NOW, bots);
   assert.equal(w.v2.stage.total, bots.level.length);
-  assert.equal(w.v2.stage.top.length, 40);
+  assert.equal(w.v2.stage.top.length, 50);
   assert.ok(w.v2.stage.top.every((t, i, a) => i === 0 || a[i - 1].value >= t.value));
   const kr = await buildCountryRanking(mockDb([]), 'KR', NOW, bots);
   assert.deepEqual(Object.keys(kr), ['v', 'updatedAt', 'country', 'stage', 'endless']);

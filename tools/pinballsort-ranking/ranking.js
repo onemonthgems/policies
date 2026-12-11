@@ -3,6 +3,9 @@ const crypto = require('node:crypto');
 
 const TOP_V1 = 20; // v1 files (1.0.13 app)
 const TOP_V2 = 50;
+const TOP_V3 = 100;
+const MIN_LEVEL = 10; // stage boards (v2, v3) list level >= 10 only
+const SCORE_STEPS = 40; // log-spaced endlessScore thresholds
 const TIER_UNIT = 1e13;
 const MAX_TIER = 12;
 const STAGE_STEPS = 20;
@@ -14,7 +17,7 @@ const DIST_READ_BUDGET = 500; // default per board for buildBoard callers
 // set of count queries, so its budget is spent once; the stage boards have a board each.
 // The v1 stage board (1.0.13 only, until users update) keeps the coarse 150 budget at scale: accepted.
 // The level board's budget is for count queries; its expected total query is added on top in buildWorld.
-const WORLD_DIST_BUDGET = { stage: 150, level: 100, endless: 500 };
+const WORLD_DIST_BUDGET = { stage: 150, level: 100, endless: 500, score: 500 };
 
 function playerId(uid) {
   return crypto.createHash('sha256').update(uid, 'utf8').digest('hex').slice(0, 12);
@@ -69,12 +72,26 @@ function endlessThresholds(minV, top) {
   return [...set].sort((a, b) => a - b);
 }
 
+// endlessScore is a plain number (score * 1000 + level digits): log-spaced steps in score units from the lowest
+// value up to the last listed place; every listed value is added as an exact threshold by boardView.
+function scoreThresholds(minV, top) {
+  const lo = Math.max(1, Math.floor(minV / 1000));
+  const hi = Math.floor(top[top.length - 1].value / 1000);
+  const set = new Set([minV]);
+  for (const s of logSteps(lo, Math.max(lo, hi), SCORE_STEPS)) {
+    const th = s * 1000;
+    if (th > minV && th <= top[0].value) set.add(th);
+  }
+  return [...set].sort((a, b) => a - b);
+}
+
 // stage = cumulative score (v1); level = highest cleared stage (v2), ties by score, then by who reached
 // the level first (levelAt, server time stamped when the level rose; updatedAt moves with every write).
 const KINDS = {
   stage: { field: 'stage', thresholds: stageThresholds },
-  level: { field: 'level', score: 'stage', at: 'levelAt', thresholds: stageThresholds },
+  level: { field: 'level', min: MIN_LEVEL, score: 'stage', at: 'levelAt', thresholds: stageThresholds },
   endless: { field: 'endless', thresholds: endlessThresholds },
+  endlessScore: { field: 'endlessScore', thresholds: scoreThresholds },
 };
 
 function sanitize(doc, kind) {
@@ -101,6 +118,8 @@ function boardContext(db, kind, { country = null, meter, maxTop }) {
   const all = db.collection('rank_players');
   const col = country ? all.where('country', '==', country) : all;
   const { field } = kind;
+  // Listed players only: value >= kind.min (stage boards: level >= 10), else any positive value.
+  const listed = (q) => (kind.min ? q.where(field, '>=', kind.min) : q.where(field, '>', 0));
   const counted = new Map();
   let billed = 0; // total query + every count actually sent, shared by all views of this context
   const countOf = (key, q) => {
@@ -126,22 +145,22 @@ function boardContext(db, kind, { country = null, meter, maxTop }) {
     cached: (th) => counted.has('>=' + th) || counted.has('<' + th),
     cachedBelow: (th) => !counted.has('>=' + th) && counted.has('<' + th),
     top: memo(async () => {
-      let q = col.where(field, '>', 0).orderBy(field, 'desc');
+      let q = listed(col).orderBy(field, 'desc');
       if (kind.score) q = q.orderBy(kind.score, 'desc');
       const snap = await q.orderBy(kind.at ?? 'updatedAt', 'asc').limit(maxTop).get();
       meter.reads += Math.max(1, snap.docs.length);
       return snap.docs.map((doc) => sanitize(doc, kind));
     }),
-    total: memo(() => countOf('total', col.where(field, '>', 0))),
+    total: memo(() => countOf('total', listed(col))),
     min: memo(async () => {
       // Needs (country ASC, field ASC) for country boards; the count queries use it too.
-      const snap = await col.where(field, '>', 0).orderBy(field, 'asc').limit(1).get();
+      const snap = await listed(col).orderBy(field, 'asc').limit(1).get();
       meter.reads += 1;
       return snap.docs[0].data()[field];
     }),
     countGte: (th) => countOf('>=' + th, col.where(field, '>=', th)),
-    // Players with 0 < value < th: the cheaper query when most of the board is at or above th.
-    countBelow: (th) => countOf('<' + th, col.where(field, '>', 0).where(field, '<', th)),
+    // Listed players with value < th: the cheaper query when most of the board is at or above th.
+    countBelow: (th) => countOf('<' + th, listed(col).where(field, '<', th)),
   };
 }
 
@@ -234,7 +253,7 @@ async function buildBoard(db, field, bots = [], opts = {}) {
   return boardView(ctx, kind, bots, { topN, distBudget, adaptive });
 }
 
-const NO_BOTS = { stage: [], level: [], endless: [] };
+const NO_BOTS = { stage: [], level: [], endless: [], endlessScore: [] };
 
 // Both world files from one set of queries: v1 (score stage board + endless, top 20) and
 // v2 (level stage board + endless, top 50). The endless top-50 snapshot, total, min and counts feed both,
@@ -242,11 +261,17 @@ const NO_BOTS = { stage: [], level: [], endless: [] };
 // remainder plus every count v1 already sent.
 // `bots`: bots.botBoards() or null to publish real players only. `prev`: previous v2 world file (or null).
 // A v1 error rejects; a v2 error is returned as v2Error so the caller still publishes v1.
-async function buildWorld(db, now = new Date(), bots = null, { v1 = true, v2 = true, meter = { reads: 0 }, prev = null } = {}) {
-  const b = bots || NO_BOTS;
+// v3 (new app): level board (>= 10) and endlessScore board, top 100. The level board's queries are shared with v2
+// (one top-100 query, v2 reads its first 50) and v2 runs first, so v3 only adds what it needs beyond v2's counts.
+// A v3 error is returned as v3Error and never blocks the older files.
+async function buildWorld(db, now = new Date(), bots = null, { v1 = true, v2 = true, v3 = true, meter = { reads: 0 }, prev = null } = {}) {
+  const b = { ...NO_BOTS, ...bots };
   const updatedAt = now.toISOString();
   const endlessCtx = boardContext(db, KINDS.endless, { meter, maxTop: v2 ? TOP_V2 : TOP_V1 });
-  const out = { v1: null, v2: null, v2Error: null };
+  const levelCtx = boardContext(db, KINDS.level, { meter, maxTop: v3 ? TOP_V3 : TOP_V2 });
+  // The level total is billed against the board's budget, so add what it is expected to cost.
+  const totalCost = prev ? Math.ceil(prev.stage.total / 1000) : 0;
+  const out = { v1: null, v2: null, v3: null, v2Error: null, v3Error: null };
   if (v1) {
     const ctx = boardContext(db, KINDS.stage, { meter, maxTop: TOP_V1 });
     const [stage, endless] = await Promise.all([
@@ -257,11 +282,8 @@ async function buildWorld(db, now = new Date(), bots = null, { v1 = true, v2 = t
   }
   if (v2) {
     try {
-      const ctx = boardContext(db, KINDS.level, { meter, maxTop: TOP_V2 });
-      // The level total is billed against the board's budget, so add what it is expected to cost.
-      const totalCost = prev ? Math.ceil(prev.stage.total / 1000) : 0;
       const [stage, endless] = await Promise.all([
-        boardView(ctx, KINDS.level, b.level, {
+        boardView(levelCtx, KINDS.level, b.level, {
           topN: TOP_V2, distBudget: WORLD_DIST_BUDGET.level + totalCost, adaptive: true,
         }),
         boardView(endlessCtx, KINDS.endless, b.endless, {
@@ -273,6 +295,22 @@ async function buildWorld(db, now = new Date(), bots = null, { v1 = true, v2 = t
       out.v2Error = err;
     }
   }
+  if (v3) {
+    try {
+      const scoreCtx = boardContext(db, KINDS.endlessScore, { meter, maxTop: TOP_V3 });
+      const [stage, endless] = await Promise.all([
+        boardView(levelCtx, KINDS.level, b.level, {
+          topN: TOP_V3, distBudget: 2 * WORLD_DIST_BUDGET.level + totalCost, adaptive: true,
+        }),
+        boardView(scoreCtx, KINDS.endlessScore, b.endlessScore, {
+          topN: TOP_V3, distBudget: WORLD_DIST_BUDGET.score, adaptive: true,
+        }),
+      ]);
+      out.v3 = { v: 3, updatedAt, stage, endless };
+    } catch (err) {
+      out.v3Error = err;
+    }
+  }
   return out;
 }
 // v1 world file only.
@@ -280,14 +318,30 @@ async function buildRanking(db, now = new Date(), bots = null) {
   return (await buildWorld(db, now, bots, { v2: false })).v1;
 }
 
-// One country's v2 file content, or null when it has no real players and no bots on either board.
+// One country's v2 and (opts.v3) v3 file contents; each is null when the country has no listed real players
+// and no bots on either of its boards. The level board's queries are shared (top 100 query, v2 reads its first 50).
+async function buildCountryRankings(db, country, now, bots, opts = {}) {
+  const { v3 = false, distBudget = DIST_READ_BUDGET, meter = { reads: 0 } } = opts;
+  const mine = (list = []) => list.filter((b) => b.country === country);
+  const ctx = (kind, maxTop) => boardContext(db, kind, { country, meter, maxTop });
+  const levelCtx = ctx(KINDS.level, v3 ? TOP_V3 : TOP_V2);
+  const view = (c, kind, list, topN, budget) => boardView(c, kind, list, { topN, distBudget: budget, adaptive: true });
+  const file = (v, stage, endless) =>
+    stage.total === 0 && endless.total === 0 ? null : { v, updatedAt: now.toISOString(), country, stage, endless };
+  const stage2 = await view(levelCtx, KINDS.level, mine(bots.level), TOP_V2, distBudget);
+  const endless2 = await view(ctx(KINDS.endless, TOP_V2), KINDS.endless, mine(bots.endless), TOP_V2, distBudget);
+  const out = { v2: file(2, stage2, endless2), v3: null };
+  if (v3) {
+    const stage3 = await view(levelCtx, KINDS.level, mine(bots.level), TOP_V3, 2 * distBudget);
+    const endless3 = await view(ctx(KINDS.endlessScore, TOP_V3), KINDS.endlessScore, mine(bots.endlessScore), TOP_V3, distBudget);
+    out.v3 = file(3, stage3, endless3);
+  }
+  return out;
+}
+
+// One country's v2 file content.
 async function buildCountryRanking(db, country, now, bots, opts = {}) {
-  const mine = (list) => list.filter((b) => b.country === country);
-  const o = { ...opts, country, topN: TOP_V2 };
-  const stage = await buildBoard(db, 'level', mine(bots.level), { ...o, adaptive: true });
-  const endless = await buildBoard(db, 'endless', mine(bots.endless), { ...o, adaptive: true });
-  if (stage.total === 0 && endless.total === 0) return null;
-  return { v: 2, updatedAt: now.toISOString(), country, stage, endless };
+  return (await buildCountryRankings(db, country, now, bots, { ...opts, v3: false })).v2;
 }
 
 // Compare published content ignoring updatedAt.
@@ -303,6 +357,6 @@ function v1Enabled(env = process.env, config = require('./config.json')) {
 }
 
 module.exports = {
-  buildRanking, buildWorld, buildBoard, buildCountryRanking, sameContent, v1Enabled, playerId, logSteps,
-  endlessThresholds, stageThresholds, TOP_V1, TOP_V2,
+  buildRanking, buildWorld, buildBoard, buildCountryRanking, buildCountryRankings, sameContent, v1Enabled, playerId,
+  logSteps, endlessThresholds, stageThresholds, scoreThresholds, TOP_V1, TOP_V2, TOP_V3, MIN_LEVEL,
 };

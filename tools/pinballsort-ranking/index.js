@@ -10,6 +10,8 @@ const RANKING_DIR = path.resolve(__dirname, '../../pinballsort/ranking');
 const OUT_V1 = path.join(RANKING_DIR, 'ranking.json');
 const OUT_V2 = path.join(RANKING_DIR, 'v2', 'ranking.json');
 const COUNTRY_DIR = path.join(RANKING_DIR, 'v2', 'country');
+const OUT_V3 = path.join(RANKING_DIR, 'v3', 'ranking.json');
+const COUNTRY_DIR_V3 = path.join(RANKING_DIR, 'v3', 'country');
 const LEGACY_COUNTRY_DIR = path.join(RANKING_DIR, 'country'); // v1 country files: unused, removed
 
 function publish(file, next) {
@@ -36,12 +38,18 @@ async function main() {
     console.error(world.v2Error);
     console.log('::warning::v2 world board failed; old v2 file kept');
   }
+  if (world.v3) publish(OUT_V3, world.v3);
+  else if (world.v3Error) {
+    console.error(world.v3Error);
+    console.log('::warning::v3 world board failed; old v3 file kept');
+  }
   // A country-pass failure must not block publishing the world files written above.
   try {
     const r = await runCountryPass(db, {
       dir: COUNTRY_DIR,
+      dir3: COUNTRY_DIR_V3,
       now,
-      bots: bots || { stage: [], level: [], endless: [] },
+      bots: bots || { stage: [], level: [], endless: [], endlessScore: [] },
       daily: now.getUTCHours() === 0,
     });
     console.log(`country pass: ${JSON.stringify(r)}`);
