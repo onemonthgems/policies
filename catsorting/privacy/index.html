@@ -27,25 +27,37 @@
 
 <section id="en">
 <h1>Privacy Policy</h1>
-<p class="updated">Last updated: November 6, 2026</p>
+<p class="updated">Last updated: December 21, 2026</p>
 <p>This Privacy Policy explains how OMGems ("we," "us," or "our") handles information when you use our mobile game <b>Cat Sorting</b> (냥냥 솔트, the "App"), a cat-themed sorting puzzle game available on Google Play. By downloading, installing, or using the App, you agree to the practices described in this policy.</p>
 
 <h2>1. Information We Collect</h2>
-<p>The App has no sign-in, account, or in-app purchase features. We do not ask for or collect your name, email address, phone number, or other information that directly identifies you, and we do not operate our own servers for the App.</p>
+<p>You can play without registering, and the App has no in-app purchases. We do not ask for your name, email address, or phone number. The App creates anonymous identifiers automatically and can connect to Google Play Games, as described below. Online features run on Google's Firebase cloud services; we do not operate separate servers of our own.</p>
 
-<h3>1.1 Information stored only on your device</h3>
+<h3>1.1 Information stored on your device</h3>
 <ul>
-  <li><b>Game progress and settings:</b> stage progress, in-game currency and items, cats you have collected, room decorations, tutorial status, language, and sound settings are saved locally on your device. This information is not sent to us.</li>
+  <li><b>Game progress and settings:</b> stage progress, in-game currency and items, cats you have collected, room decorations, tutorial status, language, and sound settings are saved on your device. If the App is connected to Google Play Games, a copy of your game progress is also saved online (see Section 1.3).</li>
+  <li><b>Age group:</b> where Google Play provides an age signal, only the resulting age group is saved on your device (see Section 5).</li>
 </ul>
 
-<h3>1.2 Usage and diagnostic data</h3>
+<h3>1.2 Usage and diagnostic data (Firebase)</h3>
+<p>The App uses Firebase, a service provided by Google, to understand how the App is used and to fix problems. Firebase Analytics, Crashlytics, and related services collect the following automatically while the App is used and the device is online:</p>
 <ul>
-  <li><b>Usage data:</b> in-app actions, stage results, session length, and feature use, collected through Firebase Analytics to understand how the App is used.</li>
-  <li><b>Crash and diagnostic data:</b> crash logs and performance data collected through Firebase Crashlytics, used to find and fix problems.</li>
-  <li><b>Device information:</b> device model, operating system version, app instance ID, language, and time zone.</li>
+  <li><b>Usage data (Google Analytics for Firebase):</b> app opens, session start and length, screens viewed, in-app actions, stage starts and results, rewarded ad views, and feature use.</li>
+  <li><b>Crash and diagnostic data (Firebase Crashlytics):</b> crash logs and stack traces, the state of the App and device at the time of the crash (for example, free memory and storage, orientation, and whether the App was in the foreground), and the App version.</li>
+  <li><b>Identifiers:</b> a Firebase installation ID, an app instance ID, a Crashlytics installation UUID, and your game user ID ("UIDCTS" followed by 10 digits). The game user ID is created at random when you first open the App and is attached to analytics and crash data so that we can find the records of a player who contacts us. On Android, Google Analytics for Firebase may also collect the Advertising ID where it is available and your device settings allow it.</li>
+  <li><b>Device and network information:</b> device model, operating system version, App version, language, time zone, and IP address. Google uses the IP address to estimate an approximate location (country or city level) and does not provide the IP address itself to us in analytics reports.</li>
+</ul>
+<p>The App also uses Firebase Remote Config to receive version information and maintenance notices. It uses the Firebase installation ID and basic App and device information for this.</p>
+
+<h3>1.3 Online account, ranking, and cloud save</h3>
+<ul>
+  <li><b>Anonymous sign-in (Firebase Authentication):</b> when the App is online, it signs in automatically with a random account ID. This does not use your name, email address, or phone number. Google also processes your IP address and device information (user agent) for security.</li>
+  <li><b>Google Play Games connection:</b> the App tries to connect to Google Play Games automatically if you use it on your device, and you can also connect from the App's settings. When connected, your Play Games player ID and the basic profile information Google provides (such as your gamer name and profile image) are linked to the account ID above.</li>
+  <li><b>Ranking (Cloud Firestore):</b> when you open the ranking screen, the App sends your display name (your game user ID by default), your best endless mode record, your representative cat, and the time of the update. <b>Your display name, record, and representative cat can be seen by other players.</b> The entry is stored under your account ID. If you do not open the ranking screen, no ranking entry is sent.</li>
+  <li><b>Cloud save (Cloud Firestore):</b> only while connected to Google Play Games, the App saves your game progress online (stage progress, stars, in-game currency and items, cats, room decorations, endless mode record, game user ID, and display name) so that it can be restored after reinstalling or on a new device. Only your own account can access it in the App.</li>
 </ul>
 
-<h3>1.3 Information collected by the advertising partner</h3>
+<h3>1.4 Information collected by the advertising partner</h3>
 <p>The App shows optional rewarded video ads (for example, to continue a stage or to receive in-game items). These ads are provided by Google AdMob, which may automatically collect:</p>
 <ul>
   <li>Advertising ID and other device identifiers</li>
@@ -58,11 +70,15 @@
 
 <h2>2. How Information Is Used</h2>
 <ul>
-  <li>To save your game progress and settings on your device</li>
+  <li>To save your game progress and settings on your device and, if connected to Google Play Games, to back up and restore your progress</li>
+  <li>To run the ranking and show entries to other players</li>
+  <li>To provide version checks, updates, and maintenance notices</li>
+  <li>To apply age-appropriate ad protections where required by law</li>
   <li>To show rewarded ads and grant the in-game reward after an ad is watched</li>
   <li>To measure ad performance and prevent ad fraud (by Google AdMob)</li>
   <li>To ask for and remember ad consent where required by law</li>
-  <li>To analyze usage, fix crashes, and improve the App</li>
+  <li>To analyze how the App is used and improve game balance and features (Google Analytics for Firebase)</li>
+  <li>To detect, diagnose, and fix crashes and errors and keep the App stable (Firebase Crashlytics)</li>
   <li>To respond to support requests and notify you about important changes</li>
 </ul>
 
@@ -70,40 +86,67 @@
 <table>
   <tr><th>Service</th><th>Purpose</th><th>Privacy Policy</th></tr>
   <tr><td>Google AdMob (including Google User Messaging Platform)</td><td>Rewarded ads and ad consent</td><td><a href="https://policies.google.com/privacy">policies.google.com/privacy</a><br><a href="https://policies.google.com/technologies/partner-sites">How Google uses data from partner apps</a></td></tr>
-  <tr><td>Firebase (Analytics, Crashlytics)</td><td>Usage analytics and crash reporting</td><td><a href="https://firebase.google.com/support/privacy">firebase.google.com/support/privacy</a></td></tr>
+  <tr><td>Google Analytics for Firebase</td><td>Usage analytics</td><td rowspan="6"><a href="https://firebase.google.com/support/privacy">firebase.google.com/support/privacy</a><br><a href="https://policies.google.com/privacy">policies.google.com/privacy</a></td></tr>
+  <tr><td>Firebase Crashlytics</td><td>Crash and error reporting</td></tr>
+  <tr><td>Firebase Installations</td><td>Installation ID used by Firebase services</td></tr>
+  <tr><td>Firebase Authentication</td><td>Anonymous sign-in and Google Play Games connection</td></tr>
+  <tr><td>Cloud Firestore</td><td>Ranking and cloud save</td></tr>
+  <tr><td>Firebase Remote Config</td><td>Version information and maintenance notices</td></tr>
+  <tr><td>Google Play services (Play Games, Play Age Signals, In-App Updates)</td><td>Account connection, age signals where required by law, and App updates</td><td><a href="https://policies.google.com/privacy">policies.google.com/privacy</a></td></tr>
 </table>
+<p>Firebase services are provided by Google LLC (or, for users in the EEA, the UK, and Switzerland, Google Ireland Limited). Google processes Firebase data on our behalf as a data processor under the <a href="https://firebase.google.com/terms/data-processing-terms">Firebase Data Processing and Security Terms</a>, and only for the purposes described in this policy.</p>
 <p>We do not sell your personal information.</p>
 
 <h3>Data sharing and disclosure</h3>
 <p>We may share information only with:</p>
 <ul>
+  <li>Other players, for the ranking information described in Section 1.3</li>
   <li>Service providers listed above that perform services on our behalf</li>
   <li>Law enforcement or regulators when required by law</li>
   <li>A successor entity in the event of a merger, acquisition, or sale of assets</li>
 </ul>
 
 <h2>4. Consent for Ads</h2>
-<p>Where required by law (for example, in the EU/EEA, the UK, and Switzerland), the App asks for your consent through Google's consent form before personalized ads are shown. You can change your choice at any time from the consent options presented in the App or through your device settings.</p>
+<p>Where required by law (for example, in the EU/EEA, the UK, and Switzerland), the App asks for your consent through Google's consent form before personalized ads are shown. To change your choice, clear the App's data in your device settings; the consent form is then shown again where required. This also deletes progress saved only on your device. You can also turn off ad personalization in your device settings, or contact us for help.</p>
 
 <h2>5. Children's Privacy</h2>
 <p>The App is intended for general audiences and is not directed at children under the age of 13. We do not knowingly collect personal information from children under 13. If you believe a child has provided personal information through the App, please contact us and we will take appropriate steps.</p>
+<h3>Age signals from Google Play</h3>
+<p>In regions where the law requires app stores to share age information (for example, Brazil and some U.S. states), the App asks Google Play for an age signal through the Play Age Signals API. Google Play may ask you or your parent for permission first. If it is shared, the App receives an age range, not your date of birth, and saves only the resulting age group (under 13, 13 to 17, or 18 and over) on your device.</p>
+<p>We use it only to apply age-appropriate protections. For players reported as under 18, ad requests are marked for child or teen treatment, which turns off personalized ads and limits ad content. This marking is sent to Google AdMob with ad requests. We do not send the age signal to analytics, crash reporting, the ranking, or cloud save. You can keep playing if you choose not to share it.</p>
 
 <h2>6. Data Retention and Deletion</h2>
-<p>Game progress and settings remain on your device until you delete the App or clear its data in your device settings. Because this data is stored only on your device, uninstalling the App or clearing its data permanently removes it, and we cannot restore it. We do not keep a separate copy. Analytics data is kept for up to 14 months. Data collected by Google services is retained according to Google's privacy policy.</p>
+<p>Game progress and settings remain on your device until you uninstall the App or clear its data. If the App was not connected to Google Play Games, this progress is then permanently lost and we cannot restore it.</p>
+<ul>
+  <li><b>Google Analytics for Firebase:</b> user-level and event-level data is kept for up to 14 months (our Google Analytics data retention setting) and then deleted automatically. Aggregated reports that do not identify individual installations may be kept longer.</li>
+  <li><b>Firebase Crashlytics:</b> crash stack traces and the associated identifiers are kept for 90 days and then deleted.</li>
+  <li><b>Firebase installation ID:</b> kept while the App is installed. If you uninstall the App or clear its data, a new ID is created the next time you open the App and the old ID is no longer used.</li>
+  <li><b>Online account, ranking entry, and cloud save:</b> kept until you ask us to delete them. Uninstalling the App does not delete them. If you connect to a Google Play Games account that already has Cat Sorting data, the App deletes the ranking entry of the anonymous account it was using before.</li>
+  <li><b>Firebase Authentication logs:</b> Google keeps logged IP addresses for a few weeks. After an account is deleted, Google removes its data from live and backup systems within 180 days.</li>
+  <li>Data collected by Google AdMob is retained according to Google's privacy policy.</li>
+</ul>
+<h3 id="delete">How to request deletion of your Cat Sorting (냥냥 솔트) account and data</h3>
+<ol>
+  <li>Open the App's settings and tap your user ID ("UIDCTS" followed by 10 digits) to copy it.</li>
+  <li>Email <a href="mailto:onemonthgems@gmail.com">onemonthgems@gmail.com</a> with the subject "Cat Sorting data deletion" and include your user ID.</li>
+</ol>
+<p>We will delete your online account, ranking entry, and cloud save, and the analytics and crash data linked to your user ID. You can send this request even after uninstalling the App. If you no longer have your user ID, tell us your device model and the approximate dates you played so that we can try to find your data. To remove the data on your device as well, uninstall the App or clear its data. If you keep playing, new data is created.</p>
 
 <h2>7. Data Security</h2>
-<p>We keep data collection to a minimum and store game data only on your device. Ad, analytics, and crash data are sent over encrypted connections by the Google and Firebase SDKs. However, no method of transmission or storage is 100% secure, and we cannot guarantee absolute security.</p>
+<p>Data sent to Google and Firebase services travels over encrypted connections. Access rules allow each account to change only its own ranking entry and to access only its own cloud save. However, no method of transmission or storage is 100% secure, and we cannot guarantee absolute security.</p>
 
 <h2>8. Your Rights and Choices</h2>
 <ul>
   <li><b>Ad personalization:</b> you can opt out of personalized ads or reset or delete your Advertising ID in your device settings (Settings &gt; Google &gt; Ads, or Settings &gt; Privacy &gt; Ads, depending on your device).</li>
-  <li><b>Local data:</b> you can delete your game data at any time by clearing the App's storage or uninstalling the App.</li>
-  <li><b>Analytics:</b> you can limit analytics by resetting your Advertising ID or contacting us.</li>
+  <li><b>Data on your device:</b> you can delete it at any time by clearing the App's storage or uninstalling the App.</li>
+  <li><b>Online account, ranking, and cloud save:</b> you can ask us to delete them as described in <a href="#delete">Section 6</a>.</li>
+  <li><b>Analytics and crash data:</b> uninstalling the App or clearing its data resets the Firebase installation ID, app instance ID, and game user ID. If you connect to the same Google Play Games account again, your earlier game user ID may be restored. You can also contact us to ask us to delete the analytics and crash data associated with your installation, or to object to its collection. Please include your game user ID so that we can find it.</li>
+  <li><b>Advertising ID:</b> deleting or resetting your Advertising ID in your device settings also stops it from being used by Google Analytics for Firebase.</li>
   <li>Depending on your region (for example, the EU/EEA under the GDPR, California under the CCPA, or Korea under the PIPA), you may have additional rights such as access, deletion, or objection. Contact us to exercise them. For data processed by Google, you can also contact Google directly.</li>
 </ul>
 
 <h2>9. International Data Transfers</h2>
-<p>Information collected by our third-party services (Google AdMob and Firebase) may be transferred to and processed in countries other than your country of residence, including the United States, which may have different data protection laws.</p>
+<p>Information collected by our third-party services (Google AdMob and Firebase) may be transferred to and processed in countries other than your country of residence, including the United States, which may have different data protection laws. Our Cloud Firestore database (ranking and cloud save) is located in Seoul, Republic of Korea. Firebase Authentication data is processed in the United States. For these transfers, Google relies on safeguards such as the European Commission's Standard Contractual Clauses. See the Korean section of this policy for the overseas transfer details required by Korea's Personal Information Protection Act.</p>
 
 <h2>10. Changes to This Privacy Policy</h2>
 <p>We may update this Privacy Policy from time to time. We will notify you of changes by updating the "Last updated" date at the top of this page. Continued use of the App after changes means you accept the updated policy.</p>
@@ -118,22 +161,33 @@ Developer: OMGems</p>
 
 <section id="ko" lang="ko">
 <h1>개인정보처리방침</h1>
-<p class="updated">최종 수정일: 2026년 11월 6일</p>
+<p class="updated">최종 수정일: 2026년 12월 21일</p>
 <p>OMGems(이하 "개발자")는 Google Play에서 제공하는 고양이 정렬 퍼즐 게임 <b>냥냥 솔트</b>(Cat Sorting, 이하 "앱")를 이용하는 동안 정보가 어떻게 처리되는지 이 방침으로 안내합니다. 앱을 내려받거나 이용하면 이 방침에 동의한 것으로 봅니다.</p>
 
 <h2>1. 수집하는 정보</h2>
-<p>앱에는 로그인, 계정, 인앱 결제 기능이 없습니다. 개발자는 이름, 이메일 주소, 전화번호 등 이용자를 직접 식별하는 정보를 요청하거나 수집하지 않으며, 앱을 위한 자체 서버를 운영하지 않습니다.</p>
-<h3>1.1 기기에만 저장되는 정보</h3>
+<p>회원가입 없이 앱을 이용할 수 있으며, 인앱 결제 기능은 없습니다. 개발자는 이름, 이메일 주소, 전화번호를 요청하지 않습니다. 다만 앱은 아래와 같이 익명 식별자를 자동으로 만들고, Google Play 게임즈와 연결될 수 있습니다. 온라인 기능은 Google의 Firebase 클라우드 서비스에서 동작하며, 개발자가 별도의 자체 서버를 운영하지는 않습니다.</p>
+<h3>1.1 기기에 저장되는 정보</h3>
 <ul>
-  <li><b>게임 진행 및 설정:</b> 스테이지 진행 상황, 게임 내 재화와 아이템, 모은 고양이, 방 꾸미기 상태, 튜토리얼 진행 여부, 언어, 사운드 설정은 이용자의 기기에 저장되며 개발자에게 전송되지 않습니다.</li>
+  <li><b>게임 진행 및 설정:</b> 스테이지 진행 상황, 게임 내 재화와 아이템, 모은 고양이, 방 꾸미기 상태, 튜토리얼 진행 여부, 언어, 사운드 설정은 이용자의 기기에 저장됩니다. Google Play 게임즈와 연결된 경우 게임 진행 정보의 사본이 온라인에도 저장됩니다(1.3 참고).</li>
+  <li><b>연령대:</b> Google Play가 연령 신호를 제공하는 경우, 그 결과인 연령대만 기기에 저장합니다(5. 아동의 개인정보 참고).</li>
 </ul>
-<h3>1.2 이용 기록 및 진단 정보</h3>
+<h3>1.2 이용 기록 및 진단 정보 (Firebase)</h3>
+<p>앱은 이용 현황을 파악하고 오류를 고치기 위해 Google이 제공하는 Firebase를 사용합니다. 앱을 이용하는 동안 기기가 온라인 상태이면 Firebase Analytics, Crashlytics 및 관련 서비스가 다음 정보를 자동으로 수집합니다.</p>
 <ul>
-  <li><b>이용 기록:</b> 앱 내 행동, 스테이지 결과, 이용 시간, 기능 사용 기록 (Firebase Analytics로 수집)</li>
-  <li><b>오류 및 진단 정보:</b> 문제 해결을 위한 충돌 로그와 성능 정보 (Firebase Crashlytics로 수집)</li>
-  <li><b>기기 정보:</b> 기기 모델, 운영체제 버전, 앱 인스턴스 ID, 언어, 시간대</li>
+  <li><b>이용 기록 (Google Analytics for Firebase):</b> 앱 실행, 세션 시작 및 이용 시간, 조회한 화면, 앱 내 행동, 스테이지 시작 및 결과, 보상형 광고 시청, 기능 사용 기록</li>
+  <li><b>오류 및 진단 정보 (Firebase Crashlytics):</b> 충돌 로그와 스택 트레이스, 충돌 당시 앱과 기기의 상태(남은 메모리와 저장공간, 화면 방향, 앱 실행 상태 등), 앱 버전</li>
+  <li><b>식별자:</b> Firebase 설치 ID, 앱 인스턴스 ID, Crashlytics 설치 UUID, 게임 유저 ID("UIDCTS"와 숫자 10자리). 게임 유저 ID는 앱을 처음 실행할 때 무작위로 만들어지며, 문의한 이용자의 기록을 찾을 수 있도록 분석 및 오류 정보에 함께 기록됩니다. Android에서는 기기 설정이 허용하는 경우 Google Analytics for Firebase가 광고 ID를 함께 수집할 수 있습니다.</li>
+  <li><b>기기 및 네트워크 정보:</b> 기기 모델, 운영체제 버전, 앱 버전, 언어, 시간대, IP 주소. Google은 IP 주소로 대략적인 위치(국가 또는 도시 수준)를 추정하며, 분석 보고서에서 IP 주소 자체를 개발자에게 제공하지 않습니다.</li>
 </ul>
-<h3>1.3 광고 파트너가 수집하는 정보</h3>
+<p>앱은 버전 정보와 점검 공지를 받기 위해 Firebase Remote Config도 사용합니다. 이때 Firebase 설치 ID와 기본적인 앱 및 기기 정보가 사용됩니다.</p>
+<h3>1.3 온라인 계정, 랭킹, 클라우드 저장</h3>
+<ul>
+  <li><b>익명 로그인 (Firebase Authentication):</b> 온라인 상태에서 앱을 실행하면 무작위 계정 ID로 자동 로그인됩니다. 이름, 이메일 주소, 전화번호는 사용하지 않습니다. Google은 보안을 위해 IP 주소와 기기 정보(사용자 에이전트)도 처리합니다.</li>
+  <li><b>Google Play 게임즈 연결:</b> 기기에서 Google Play 게임즈를 이용 중이면 앱이 자동으로 연결을 시도하며, 앱 설정에서 직접 연결할 수도 있습니다. 연결되면 Play 게임즈 플레이어 ID와 Google이 제공하는 기본 프로필 정보(게이머 이름, 프로필 이미지 등)가 위 계정 ID에 연결됩니다.</li>
+  <li><b>랭킹 (Cloud Firestore):</b> 랭킹 화면을 열면 표시 이름(기본값은 게임 유저 ID), 무한 모드 최고 기록, 대표 고양이, 갱신 시각이 전송됩니다. <b>표시 이름, 기록, 대표 고양이는 다른 이용자에게 공개됩니다.</b> 이 기록은 계정 ID별로 저장됩니다. 랭킹 화면을 열지 않으면 랭킹 기록은 전송되지 않습니다.</li>
+  <li><b>클라우드 저장 (Cloud Firestore):</b> Google Play 게임즈와 연결된 경우에만 게임 진행 정보(스테이지 진행, 별, 게임 내 재화와 아이템, 고양이, 방 꾸미기, 무한 모드 기록, 게임 유저 ID, 표시 이름)를 온라인에 저장해, 재설치하거나 기기를 바꿨을 때 복구합니다. 앱에서는 본인 계정으로만 접근할 수 있습니다.</li>
+</ul>
+<h3>1.4 광고 파트너가 수집하는 정보</h3>
 <p>앱은 스테이지를 이어하거나 게임 내 아이템을 받기 위해 이용자가 선택해서 보는 보상형 광고를 제공합니다. 이 광고는 Google AdMob이 제공하며, 다음 정보를 자동으로 수집할 수 있습니다.</p>
 <ul>
   <li>광고 ID 및 기타 기기 식별자</li>
@@ -146,11 +200,15 @@ Developer: OMGems</p>
 
 <h2>2. 정보의 이용 목적</h2>
 <ul>
-  <li>게임 진행 상황과 설정을 기기에 저장</li>
+  <li>게임 진행 상황과 설정을 기기에 저장하고, Google Play 게임즈와 연결된 경우 진행 정보를 백업 및 복구</li>
+  <li>랭킹 운영 및 다른 이용자에게 랭킹 기록 표시</li>
+  <li>버전 확인, 업데이트, 점검 공지 제공</li>
+  <li>법에서 요구하는 지역에서 연령에 맞는 광고 보호 조치 적용</li>
   <li>보상형 광고를 보여주고 시청 후 게임 내 보상 지급</li>
   <li>광고 성과 측정 및 광고 부정 사용 방지 (Google AdMob)</li>
   <li>법에서 요구하는 지역에서 광고 동의를 받고 기억</li>
-  <li>이용 분석, 오류 수정, 앱 개선</li>
+  <li>앱 이용 현황 분석, 게임 밸런스와 기능 개선 (Google Analytics for Firebase)</li>
+  <li>충돌과 오류의 발견, 원인 분석, 수정 및 앱 안정성 유지 (Firebase Crashlytics)</li>
   <li>문의 응대 및 중요한 변경 사항 안내</li>
 </ul>
 
@@ -158,40 +216,77 @@ Developer: OMGems</p>
 <table>
   <tr><th>서비스</th><th>목적</th><th>개인정보처리방침</th></tr>
   <tr><td>Google AdMob (Google 사용자 메시지 플랫폼 포함)</td><td>보상형 광고 및 광고 동의</td><td><a href="https://policies.google.com/privacy?hl=ko">policies.google.com/privacy</a><br><a href="https://policies.google.com/technologies/partner-sites?hl=ko">Google이 파트너 앱의 데이터를 사용하는 방법</a></td></tr>
-  <tr><td>Firebase (Analytics, Crashlytics)</td><td>이용 분석 및 오류 보고</td><td><a href="https://firebase.google.com/support/privacy">firebase.google.com/support/privacy</a></td></tr>
+  <tr><td>Google Analytics for Firebase</td><td>이용 분석</td><td rowspan="6"><a href="https://firebase.google.com/support/privacy">firebase.google.com/support/privacy</a><br><a href="https://policies.google.com/privacy?hl=ko">policies.google.com/privacy</a></td></tr>
+  <tr><td>Firebase Crashlytics</td><td>충돌 및 오류 보고</td></tr>
+  <tr><td>Firebase Installations</td><td>Firebase 서비스가 사용하는 설치 ID 관리</td></tr>
+  <tr><td>Firebase Authentication</td><td>익명 로그인 및 Google Play 게임즈 연결</td></tr>
+  <tr><td>Cloud Firestore</td><td>랭킹 및 클라우드 저장</td></tr>
+  <tr><td>Firebase Remote Config</td><td>버전 정보 및 점검 공지</td></tr>
+  <tr><td>Google Play 서비스(Play 게임즈, Play Age Signals, 인앱 업데이트)</td><td>계정 연결, 법에서 요구하는 지역의 연령 신호, 앱 업데이트</td><td><a href="https://policies.google.com/privacy?hl=ko">policies.google.com/privacy</a></td></tr>
+</table>
+<p>Firebase는 Google LLC(EU/EEA, 영국, 스위스 이용자의 경우 Google Ireland Limited)가 제공합니다. Google은 <a href="https://firebase.google.com/terms/data-processing-terms">Firebase 데이터 처리 및 보안 약관</a>에 따라 개발자를 대신해 수탁자로서 Firebase 데이터를 처리하며, 이 방침에 적힌 목적으로만 처리합니다.</p>
+<h3>처리의 위탁</h3>
+<table>
+  <tr><th>수탁자</th><th>위탁 업무</th></tr>
+  <tr><td>Google LLC</td><td>앱 이용 분석(Google Analytics for Firebase), 충돌 및 오류 보고(Firebase Crashlytics), 설치 ID 관리(Firebase Installations), 로그인(Firebase Authentication), 랭킹 및 클라우드 저장(Cloud Firestore), 버전 정보 및 점검 공지(Firebase Remote Config)</td></tr>
 </table>
 <p>개발자는 이용자의 개인정보를 판매하지 않습니다.</p>
 
 <h3>정보의 제공</h3>
 <p>개발자는 다음의 경우에만 정보를 제공할 수 있습니다.</p>
 <ul>
+  <li>1.3에 적힌 랭킹 정보를 다른 이용자에게 표시하는 경우</li>
   <li>위에 적힌 서비스 제공자에게 업무 처리를 위해 제공하는 경우</li>
   <li>법령에 따라 수사기관이나 규제기관이 요구하는 경우</li>
   <li>합병, 인수, 자산 양도 시 이를 승계하는 자에게 제공하는 경우</li>
 </ul>
 
 <h2>4. 광고 동의</h2>
-<p>법에서 요구하는 지역(EU/EEA, 영국, 스위스 등)에서는 맞춤 광고를 보여주기 전에 Google 동의 양식으로 이용자의 동의를 받습니다. 이용자는 앱 안의 동의 옵션이나 기기 설정에서 언제든 선택을 바꿀 수 있습니다.</p>
+<p>법에서 요구하는 지역(EU/EEA, 영국, 스위스 등)에서는 맞춤 광고를 보여주기 전에 Google 동의 양식으로 이용자의 동의를 받습니다. 선택을 바꾸려면 기기 설정에서 앱 데이터를 지우면 되며, 동의가 필요한 지역에서는 동의 양식이 다시 표시됩니다. 이때 기기에만 저장된 게임 진행 정보도 함께 삭제됩니다. 기기 설정에서 맞춤 광고를 끄거나 개발자에게 문의할 수도 있습니다.</p>
 
 <h2>5. 아동의 개인정보</h2>
 <p>앱은 일반 이용자를 대상으로 하며 만 13세 미만 아동을 대상으로 하지 않습니다. 만 13세 미만 아동의 개인정보를 알면서 수집하지 않으며, 그런 정보가 제공되었다고 생각되면 아래로 연락해 주세요.</p>
+<h3>Google Play 연령 신호</h3>
+<p>앱 마켓의 연령 정보 공유를 법으로 요구하는 지역(브라질, 미국 일부 주 등)에서는 앱이 Play Age Signals API로 Google Play에 연령 신호를 요청합니다. 이때 Google Play가 이용자나 보호자에게 먼저 동의를 구할 수 있습니다. 공유된 경우 앱은 생년월일이 아닌 연령 범위를 받으며, 그 결과인 연령대(13세 미만, 13~17세, 18세 이상)만 기기에 저장합니다.</p>
+<p>이 정보는 연령에 맞는 보호 조치에만 사용합니다. 18세 미만으로 확인된 이용자의 광고 요청에는 아동 또는 청소년 보호 표시를 해 맞춤 광고를 끄고 광고 내용을 제한합니다. 이 표시는 광고 요청과 함께 Google AdMob에 전달됩니다. 연령 신호는 분석, 오류 보고, 랭킹, 클라우드 저장에 보내지 않습니다. 공유하지 않아도 게임을 계속 이용할 수 있습니다.</p>
 
 <h2>6. 보유 기간 및 파기</h2>
-<p>게임 진행 및 설정 정보는 이용자가 앱을 삭제하거나 기기 설정에서 앱 데이터를 지울 때까지 기기에 남아 있습니다. 이 정보는 기기에만 저장되므로 앱을 삭제하거나 데이터를 지우면 영구히 삭제되며 복구해 드릴 수 없습니다. 개발자는 별도의 사본을 보관하지 않습니다. 분석 정보는 최대 14개월간 보관됩니다. Google 서비스가 수집한 정보는 Google 개인정보처리방침에 따라 보관됩니다.</p>
+<p>게임 진행 및 설정 정보는 이용자가 앱을 삭제하거나 앱 데이터를 지울 때까지 기기에 남아 있습니다. Google Play 게임즈와 연결하지 않았다면 이때 진행 정보가 영구히 삭제되며 복구해 드릴 수 없습니다.</p>
+<ul>
+  <li><b>Google Analytics for Firebase:</b> 사용자 및 이벤트 단위 데이터는 최대 14개월(개발자의 Google 애널리틱스 데이터 보관 설정) 동안 보관된 뒤 자동으로 삭제됩니다. 개별 설치를 식별할 수 없는 집계 보고서는 더 오래 보관될 수 있습니다.</li>
+  <li><b>Firebase Crashlytics:</b> 충돌 스택 트레이스와 관련 식별자는 90일간 보관된 뒤 삭제됩니다.</li>
+  <li><b>Firebase 설치 ID:</b> 앱이 설치되어 있는 동안 유지됩니다. 앱을 삭제하거나 데이터를 지우면 다음 실행 때 새 ID가 만들어지며 이전 ID는 더 이상 사용되지 않습니다.</li>
+  <li><b>온라인 계정, 랭킹 기록, 클라우드 저장:</b> 이용자가 삭제를 요청할 때까지 보관됩니다. 앱을 삭제해도 자동으로 지워지지 않습니다. 이미 냥냥 솔트 데이터가 있는 Google Play 게임즈 계정에 연결하면, 앱이 그전까지 쓰던 익명 계정의 랭킹 기록을 삭제합니다.</li>
+  <li><b>Firebase Authentication 로그:</b> Google은 기록된 IP 주소를 몇 주간 보관합니다. 계정이 삭제되면 Google은 180일 이내에 운영 및 백업 시스템에서 해당 데이터를 삭제합니다.</li>
+  <li>Google AdMob이 수집한 정보는 Google 개인정보처리방침에 따라 보관됩니다.</li>
+</ul>
+<h3 id="delete-ko">냥냥 솔트(Cat Sorting) 계정 및 데이터 삭제 요청 방법</h3>
+<ol>
+  <li>앱 설정에서 유저 ID("UIDCTS"와 숫자 10자리)를 눌러 복사합니다.</li>
+  <li><a href="mailto:onemonthgems@gmail.com">onemonthgems@gmail.com</a>으로 제목에 "냥냥 솔트 데이터 삭제"라고 적고 유저 ID를 넣어 보냅니다.</li>
+</ol>
+<p>온라인 계정, 랭킹 기록, 클라우드 저장과 유저 ID에 연결된 분석 및 오류 정보를 삭제해 드립니다. 앱을 삭제한 뒤에도 요청할 수 있습니다. 유저 ID를 모르는 경우 기기 모델과 대략적인 이용 기간을 알려 주시면 데이터를 찾아보겠습니다. 기기에 저장된 데이터까지 지우려면 앱을 삭제하거나 앱 데이터를 지워 주세요. 앱을 계속 이용하면 새 데이터가 만들어집니다.</p>
 
 <h2>7. 안전성 확보</h2>
-<p>개발자는 정보 수집을 최소화하고 게임 데이터를 기기에만 저장합니다. 광고·분석·오류 정보는 Google 및 Firebase SDK가 암호화된 연결로 전송합니다. 다만 어떤 전송이나 저장 방식도 100% 안전하지는 않습니다.</p>
+<p>Google 및 Firebase 서비스로 보내는 정보는 암호화된 연결로 전송됩니다. 접근 규칙에 따라 각 계정은 본인의 랭킹 기록만 바꿀 수 있고, 본인의 클라우드 저장에만 접근할 수 있습니다. 다만 어떤 전송이나 저장 방식도 100% 안전하지는 않습니다.</p>
 
 <h2>8. 이용자의 권리와 선택</h2>
 <ul>
   <li><b>맞춤 광고:</b> 기기 설정(설정 &gt; Google &gt; 광고 또는 설정 &gt; 개인정보 보호 &gt; 광고)에서 맞춤 광고를 끄거나 광고 ID를 재설정 또는 삭제할 수 있습니다.</li>
-  <li><b>기기 저장 데이터:</b> 앱 저장공간을 지우거나 앱을 삭제해 언제든 게임 데이터를 삭제할 수 있습니다.</li>
-  <li><b>분석:</b> 광고 ID를 재설정하거나 개발자에게 연락해 분석 수집을 제한할 수 있습니다.</li>
+  <li><b>기기 저장 데이터:</b> 앱 저장공간을 지우거나 앱을 삭제해 언제든 기기의 게임 데이터를 삭제할 수 있습니다.</li>
+  <li><b>온라인 계정, 랭킹, 클라우드 저장:</b> <a href="#delete-ko">6. 보유 기간 및 파기</a>에 적힌 방법으로 삭제를 요청할 수 있습니다.</li>
+  <li><b>분석 및 오류 정보:</b> 앱을 삭제하거나 앱 데이터를 지우면 Firebase 설치 ID, 앱 인스턴스 ID, 게임 유저 ID가 초기화됩니다. 같은 Google Play 게임즈 계정에 다시 연결하면 이전 게임 유저 ID가 복구될 수 있습니다. 개발자에게 연락해 이용자의 설치와 연결된 분석 및 오류 정보의 삭제나 수집 거부를 요청할 수도 있습니다. 정보를 찾을 수 있도록 게임 유저 ID를 함께 보내 주세요.</li>
+  <li><b>광고 ID:</b> 기기 설정에서 광고 ID를 삭제하거나 재설정하면 Google Analytics for Firebase에서도 해당 광고 ID가 더 이상 사용되지 않습니다.</li>
   <li>거주 지역의 법(개인정보 보호법, GDPR, CCPA 등)에 따라 열람, 삭제, 처리 거부 등의 권리가 있을 수 있으며, 아래 연락처로 요청할 수 있습니다. Google이 처리하는 정보는 Google에 직접 요청할 수도 있습니다.</li>
 </ul>
 
 <h2>9. 국외 이전</h2>
-<p>제3자 서비스(Google AdMob, Firebase)가 수집한 정보는 미국 등 이용자의 거주 국가 밖에서 이전되어 처리될 수 있습니다.</p>
+<p>제3자 서비스(Google AdMob, Firebase)가 수집한 정보는 미국 등 이용자의 거주 국가 밖으로 이전되어 처리될 수 있습니다. 랭킹과 클라우드 저장에 쓰는 Cloud Firestore 데이터베이스는 대한민국 서울에 있으며, Firebase Authentication 정보는 미국에서 처리됩니다. 「개인정보 보호법」에 따른 국외 이전 내용은 다음과 같습니다.</p>
+<table>
+  <tr><th>이전받는 자 (연락처)</th><th>이전 국가</th><th>이전 항목</th><th>이전 목적</th><th>이전 일시 및 방법</th><th>보유·이용 기간</th></tr>
+  <tr><td>Google LLC<br>(<a href="https://support.google.com/policies/contact/general_privacy_form">개인정보 문의 양식</a>)</td><td>미국 및 Google이 데이터센터를 운영하는 국가</td><td>앱 이용 기록, 충돌 및 진단 정보, 계정 ID, Google Play 게임즈 플레이어 ID 및 기본 프로필 정보, 게임 유저 ID, Firebase 설치 ID, 앱 인스턴스 ID, 광고 ID, 광고 보호 표시(해당하는 경우), 기기 정보, IP 주소</td><td>로그인 및 계정 연결, 버전 정보 및 점검 공지, 앱 이용 분석, 오류 보고, 보상형 광고 제공 및 측정</td><td>앱 이용 중 네트워크를 통해 수시로 전송</td><td>6. 보유 기간 및 파기에 적힌 기간</td></tr>
+</table>
+<p>이용자는 앱을 삭제하거나 개발자에게 연락해 국외 이전을 거부할 수 있습니다. 다만 국외 이전을 거부하면 광고 보상, 랭킹, 클라우드 저장 등 일부 기능을 이용하지 못할 수 있습니다.</p>
 
 <h2>10. 방침의 변경</h2>
 <p>이 방침은 바뀔 수 있으며, 변경 시 이 페이지 상단의 최종 수정일을 갱신해 알립니다. 변경 후에도 앱을 계속 이용하면 변경된 방침에 동의한 것으로 봅니다.</p>
