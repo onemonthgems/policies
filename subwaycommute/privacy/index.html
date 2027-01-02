@@ -16,17 +16,17 @@ a{color:#0b5cad}.meta{color:#52606d}
 <h1>Privacy Policy</h1>
 <p class="meta">App: 출퇴근 지하철 시간표 위젯 (Commute Subway Timetable Widget) · Package: <code>com.onemonthgems.subwaycommute</code><br>
 Developer: OMGems · Contact: <a href="mailto:onemonthgems@gmail.com">onemonthgems@gmail.com</a><br>
-Effective date: January 2, 2027 · Applies to app version 1.3.16 and later until replaced. Current station display is available from version 1.3.17. Automatic trip end and the screen-off behavior described below apply from version 1.3.19.</p>
+Effective date: January 2, 2027 · Applies to app version 1.3.20 and later until replaced. Advertising was added in version 1.3.20; earlier versions contained no advertising SDK. Current station display is available from version 1.3.17. Automatic trip end and the screen-off behavior described below apply from version 1.3.19.</p>
 
 <h2>1. Summary</h2>
 <ul>
-<li>OMGems does not operate an account system, advertising, analytics or crash-reporting service for this app. The app contains no advertising or analytics SDKs.</li>
-<li>The app shows Seoul-area subway timetables stored inside the app. The released version is not configured with a real-time server and does not send your data to OMGems or to any third party.</li>
-<li>Your saved commute routes and optional Wi-Fi and location settings stay on your device. We do not receive them.</li>
-<li>Precise location and Wi-Fi detection are optional, off by default, and need your explicit consent in the app.</li>
+<li>The app shows Seoul-area subway timetables stored inside the app. It is not configured with a real-time server. OMGems operates no account system, analytics or crash-reporting service for it and receives no personal data from it.</li>
+<li>From version 1.3.20 the app's main screen shows one banner ad served by Google AdMob. To serve and measure ads, Google's advertising SDK collects the data listed in section 3 directly from your device. The home-screen widget shows no ads.</li>
+<li>Your saved commute routes and optional Wi-Fi and location settings stay on your device. They are not sent to OMGems, to Google's advertising service or to anyone else.</li>
+<li>Precise location and Wi-Fi detection are optional, off by default, and need your explicit consent in the app. The app does not pass your location or Wi-Fi identifiers to the advertising SDK.</li>
 </ul>
 
-<h2>2. Information the app handles</h2>
+<h2>2. Information the app handles on your device</h2>
 <table>
 <tr><th>Information</th><th>Purpose</th><th>Where it goes</th></tr>
 <tr><td>Commute routes (stations and lines you choose for going to and leaving work), current trip step, last detected station and its source, and lookup status</td><td>Show the next train and move the widget to the next leg</td><td>Stored only in the app's private storage on your device</td></tr>
@@ -34,39 +34,59 @@ Effective date: January 2, 2027 · Applies to app version 1.3.16 and later until
 <tr><td>Precise device location (only if you turn on phone-location detection)</td><td>Detect arrival at Gupabal, Yeonsinnae, Seoul Station, Gasan Digital Complex and Jongno 3-ga. Show the current station on your home screen widget at these stations and intermediate Line 1 stops between Seoul Station and Gasan Digital Complex.</td><td>Used in memory on your device while a trip is active. Coordinates are not saved or sent.</td></tr>
 <tr><td>Settings such as consent choices for Wi-Fi and phone location</td><td>Remember your choices</td><td>Stored on your device</td></tr>
 </table>
-<p>The app does not collect your name, email address, phone number, contacts, photos, advertising ID, or other device identifiers.</p>
+<p>Apart from the advertising data described in section 3, the app does not collect your name, email address, phone number, contacts or photos.</p>
 
-<h2>3. Network use and third parties</h2>
-<p>The app declares the Internet permission, but the current Play release has no real-time server address configured and contains no personal API key. It therefore shows timetable-based information from data bundled in the app and makes no requests for arrival data. Cleartext (HTTP) traffic is blocked by the app.</p>
-<p>If a future version adds a real-time connection, it will use HTTPS, and we will update this policy and the Play Store data safety form before release to describe what is sent (for example, a station or line name) and how it is handled.</p>
-<p>We do not sell or share your personal information, and we do not use it for advertising.</p>
-
-<h2>4. Permissions</h2>
+<h2>3. Advertising (Google AdMob)</h2>
+<p>From version 1.3.20 the app includes the Google Mobile Ads SDK (Google AdMob) and Google's User Messaging Platform SDK. One banner ad appears at the bottom of the app's main screen. No ads are shown in the home-screen widget, in notifications or outside the app.</p>
+<p>The advertising SDK automatically collects the following data from your device and shares it with Google for advertising, analytics and fraud prevention:</p>
+<table>
+<tr><th>Data</th><th>What it includes</th></tr>
+<tr><td>Approximate location</td><td>Your device's IP address, which may be used to estimate the general location of the device</td></tr>
+<tr><td>App interactions</td><td>App launches, taps and ad views</td></tr>
+<tr><td>Diagnostics</td><td>Performance information about the app and the SDK, including crash logs, app launch time, hang rate and energy usage</td></tr>
+<tr><td>Device or other identifiers</td><td>The Android advertising ID, the app set ID and, if applicable, other identifiers related to accounts signed in on the device</td></tr>
+</table>
+<p>This data goes from your device directly to Google, encrypted in transit (TLS), and is handled under <a href="https://policies.google.com/privacy">Google's Privacy Policy</a>. See also <a href="https://policies.google.com/technologies/partner-sites">how Google uses information from apps that use its services</a>. Google's published data disclosure for the SDK version used by the app (Google Mobile Ads SDK 25.6.0) lists no collection of GPS-based or Wi-Fi-based device location. OMGems receives only aggregated advertising reports, such as the number of ads shown and estimated earnings, and cannot identify you from them.</p>
+<p>Your choices:</p>
 <ul>
-<li><strong>Precise and approximate location</strong> (<code>ACCESS_FINE_LOCATION</code>, <code>ACCESS_COARSE_LOCATION</code>): requested only after you choose phone-location detection or Wi-Fi registration and accept the in-app notice. Android requires location permission to read Wi-Fi scan results. The app uses "while in use" access and does not request background ("allow all the time") location. You can deny it and switch to the next leg manually.</li>
-<li><strong>Wi-Fi state</strong> (<code>ACCESS_WIFI_STATE</code>, <code>CHANGE_WIFI_STATE</code>): read the connected access point and nearby scan results, and request a scan, for optional Wi-Fi detection.</li>
-<li><strong>Foreground service</strong> (<code>FOREGROUND_SERVICE</code>, <code>FOREGROUND_SERVICE_LOCATION</code>, <code>FOREGROUND_SERVICE_DATA_SYNC</code>) and <strong>Wake lock</strong>: during a trip you start, the service keeps the widget updated and can run optional Wi-Fi or phone-location detection even when the screen is off or the app is not on screen. From version 1.3.19 the wake lock is used only while optional detection is active. Without detection the app lets the device sleep and reads the bundled timetable again when the screen turns on. A trip also ends by itself two hours after its last leg change, which stops the service and any detection. On Android 13 and later this app has no notification permission, so look for the running service in Android's Task Manager (active apps), not the notification shade. Revoking location permission stops detection, but widget updates can continue. End the trip in the app to stop both.</li>
-<li><strong>Internet and network state</strong> (<code>INTERNET</code>, <code>ACCESS_NETWORK_STATE</code>): reserved for a real-time connection; not used to send your data in the current release.</li>
+<li>Reset or delete the advertising ID in Android settings (Settings &gt; Google &gt; Ads, or Settings &gt; Privacy &gt; Ads). After deletion, apps receive a string of zeros instead of the ID.</li>
+<li>Turn off personalized ads for your Google Account at <a href="https://myadcenter.google.com/">My Ad Center</a>.</li>
+<li>Where the law requires consent for advertising, for example in the European Economic Area, the United Kingdom and Switzerland, the app does not request ads unless Google's consent message has recorded your choice, and it then shows a "광고 개인정보 설정" (ad privacy settings) button on the main screen so that you can change the choice. The app is distributed only in the Republic of Korea.</li>
 </ul>
 
-<h2>5. Retention, deletion and your choices</h2>
+<h2>4. Network use and third parties</h2>
+<p>Besides the advertising traffic described in section 3, the app makes no network requests. The current Play release has no real-time server address configured and contains no personal API key, so it shows timetable-based information from data bundled in the app. Cleartext (HTTP) traffic is blocked by the app.</p>
+<p>If a future version adds a real-time connection, it will use HTTPS, and we will update this policy and the Play Store data safety form before release to describe what is sent (for example, a station or line name) and how it is handled.</p>
+<p>OMGems does not sell your personal information. The only data shared with a third party is the advertising data that Google's SDK collects as described in section 3.</p>
+
+<h2>5. Permissions</h2>
 <ul>
-<li>Data is kept on your device until you remove it. We hold no copy and cannot delete it for you remotely.</li>
+<li><strong>Precise and approximate location</strong> (<code>ACCESS_FINE_LOCATION</code>, <code>ACCESS_COARSE_LOCATION</code>): requested only after you choose phone-location detection or Wi-Fi registration and accept the in-app notice. Android requires location permission to read Wi-Fi scan results. The app uses "while in use" access and does not request background ("allow all the time") location. You can deny it and switch to the next leg manually. Location is not requested or used for advertising.</li>
+<li><strong>Wi-Fi state</strong> (<code>ACCESS_WIFI_STATE</code>, <code>CHANGE_WIFI_STATE</code>): read the connected access point and nearby scan results, and request a scan, for optional Wi-Fi detection.</li>
+<li><strong>Foreground service</strong> (<code>FOREGROUND_SERVICE</code>, <code>FOREGROUND_SERVICE_LOCATION</code>, <code>FOREGROUND_SERVICE_DATA_SYNC</code>) and <strong>Wake lock</strong>: during a trip you start, the service keeps the widget updated and can run optional Wi-Fi or phone-location detection even when the screen is off or the app is not on screen. From version 1.3.19 the wake lock is used only while optional detection is active. Without detection the app lets the device sleep and reads the bundled timetable again when the screen turns on. A trip also ends by itself two hours after its last leg change, which stops the service and any detection. On Android 13 and later this app has no notification permission, so look for the running service in Android's Task Manager (active apps), not the notification shade. Revoking location permission stops detection, but widget updates can continue. End the trip in the app to stop both.</li>
+<li><strong>Advertising ID and ad services</strong> (<code>com.google.android.gms.permission.AD_ID</code>, <code>ACCESS_ADSERVICES_AD_ID</code>, <code>ACCESS_ADSERVICES_ATTRIBUTION</code>, <code>ACCESS_ADSERVICES_TOPICS</code>): added by the Google Mobile Ads SDK to read the advertising ID and to use Android's advertising APIs where the device offers them.</li>
+<li><strong>Internet and network state</strong> (<code>INTERNET</code>, <code>ACCESS_NETWORK_STATE</code>): used by the advertising SDK to load ads, and reserved for a possible real-time connection. The app itself does not use them to send your data.</li>
+</ul>
+
+<h2>6. Retention, deletion and your choices</h2>
+<ul>
+<li>Data the app stores is kept on your device until you remove it. We hold no copy and cannot delete it for you remotely.</li>
 <li>In the app you can turn off phone-location detection, delete the Wi-Fi registered for one station, or choose "등록한 와이파이 모두 삭제" to delete all registered Wi-Fi. Ending a trip stops station detection, and a trip ends automatically two hours after its last leg change. Wi-Fi saved for stations you later remove from a route is kept only until you delete it.</li>
 <li>Uninstalling the app or clearing its storage in Android settings deletes all saved routes and settings. You can also revoke location permission in Android settings at any time.</li>
 <li>The app disables Android cloud backup and device-transfer of its saved settings, so they are not copied to Google backups or to a new phone.</li>
+<li>Advertising data is held by Google, not by OMGems. Use the choices in section 3 and the tools in your Google Account to manage it.</li>
 </ul>
 
-<h2>6. Security</h2>
-<p>Data is stored in the app's private storage, which other apps cannot normally read, and is not transmitted by the app. No method of storage is perfectly secure.</p>
+<h2>7. Security</h2>
+<p>Data the app stores stays in the app's private storage, which other apps cannot normally read, and is not transmitted by the app. Advertising data is sent by Google's SDK over an encrypted connection. No method of storage or transmission is perfectly secure.</p>
 
-<h2>7. Children</h2>
-<p>The app is a general transit utility and is not directed to children under 13. It does not knowingly collect personal information from anyone.</p>
+<h2>8. Children</h2>
+<p>The app is a general transit utility intended for adults and is not directed to children under 13. OMGems does not knowingly collect personal information from children.</p>
 
-<h2>8. Changes</h2>
+<h2>9. Changes</h2>
 <p>We may update this policy when the app changes. The effective date above shows the latest version.</p>
 
-<h2>9. Contact</h2>
+<h2>10. Contact</h2>
 <p>Questions or requests: <a href="mailto:onemonthgems@gmail.com">onemonthgems@gmail.com</a>. See also the <a href="../service/">Terms of Service</a>.</p>
 </body>
 </html>
