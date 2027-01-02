@@ -16,7 +16,7 @@ a{color:#0b5cad}.meta{color:#52606d}
 <h1>Privacy Policy</h1>
 <p class="meta">App: 출퇴근 지하철 시간표 위젯 (Commute Subway Timetable Widget) · Package: <code>com.onemonthgems.subwaycommute</code><br>
 Developer: OMGems · Contact: <a href="mailto:onemonthgems@gmail.com">onemonthgems@gmail.com</a><br>
-Effective date: December 14, 2026 · Applies to app version 1.3.16 and later until replaced. Current station display is available from version 1.3.17.</p>
+Effective date: January 2, 2027 · Applies to app version 1.3.16 and later until replaced. Current station display is available from version 1.3.17. Automatic trip end and the screen-off behavior described below apply from version 1.3.19.</p>
 
 <h2>1. Summary</h2>
 <ul>
@@ -45,14 +45,14 @@ Effective date: December 14, 2026 · Applies to app version 1.3.16 and later unt
 <ul>
 <li><strong>Precise and approximate location</strong> (<code>ACCESS_FINE_LOCATION</code>, <code>ACCESS_COARSE_LOCATION</code>): requested only after you choose phone-location detection or Wi-Fi registration and accept the in-app notice. Android requires location permission to read Wi-Fi scan results. The app uses "while in use" access and does not request background ("allow all the time") location. You can deny it and switch to the next leg manually.</li>
 <li><strong>Wi-Fi state</strong> (<code>ACCESS_WIFI_STATE</code>, <code>CHANGE_WIFI_STATE</code>): read the connected access point and nearby scan results, and request a scan, for optional Wi-Fi detection.</li>
-<li><strong>Foreground service</strong> (<code>FOREGROUND_SERVICE</code>, <code>FOREGROUND_SERVICE_LOCATION</code>, <code>FOREGROUND_SERVICE_DATA_SYNC</code>) and <strong>Wake lock</strong>: during a trip you start, the service keeps the widget updated and can run optional Wi-Fi or phone-location detection even when the screen is off or the app is not on screen. On Android 13 and later this app has no notification permission, so look for the running service in Android's Task Manager (active apps), not the notification shade. Revoking location permission stops detection, but widget updates can continue. End the trip in the app to stop both.</li>
+<li><strong>Foreground service</strong> (<code>FOREGROUND_SERVICE</code>, <code>FOREGROUND_SERVICE_LOCATION</code>, <code>FOREGROUND_SERVICE_DATA_SYNC</code>) and <strong>Wake lock</strong>: during a trip you start, the service keeps the widget updated and can run optional Wi-Fi or phone-location detection even when the screen is off or the app is not on screen. From version 1.3.19 the wake lock is used only while optional detection is active. Without detection the app lets the device sleep and reads the bundled timetable again when the screen turns on. A trip also ends by itself two hours after its last leg change, which stops the service and any detection. On Android 13 and later this app has no notification permission, so look for the running service in Android's Task Manager (active apps), not the notification shade. Revoking location permission stops detection, but widget updates can continue. End the trip in the app to stop both.</li>
 <li><strong>Internet and network state</strong> (<code>INTERNET</code>, <code>ACCESS_NETWORK_STATE</code>): reserved for a real-time connection; not used to send your data in the current release.</li>
 </ul>
 
 <h2>5. Retention, deletion and your choices</h2>
 <ul>
 <li>Data is kept on your device until you remove it. We hold no copy and cannot delete it for you remotely.</li>
-<li>In the app you can turn off phone-location detection, delete the Wi-Fi registered for one station, or choose "등록한 와이파이 모두 삭제" to delete all registered Wi-Fi. Ending a trip stops station detection. Wi-Fi saved for stations you later remove from a route is kept only until you delete it.</li>
+<li>In the app you can turn off phone-location detection, delete the Wi-Fi registered for one station, or choose "등록한 와이파이 모두 삭제" to delete all registered Wi-Fi. Ending a trip stops station detection, and a trip ends automatically two hours after its last leg change. Wi-Fi saved for stations you later remove from a route is kept only until you delete it.</li>
 <li>Uninstalling the app or clearing its storage in Android settings deletes all saved routes and settings. You can also revoke location permission in Android settings at any time.</li>
 <li>The app disables Android cloud backup and device-transfer of its saved settings, so they are not copied to Google backups or to a new phone.</li>
 </ul>
